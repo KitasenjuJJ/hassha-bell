@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BSW215B3 発車ベルスイッチ シミュレーター (COM5)</title>
+<title>BSW215B3 発車ベルスイッチ シミュレーター </title>
 <style>
   :root {
     --bg-color: #1c2024;
@@ -756,10 +756,18 @@
         </div>
 
         <div class="control-row">
-          <label for="melodyVol">発車メロディ音量</label>
+          <label for="melodyVol">発車メロディ音量（通常時）</label>
           <div class="slider-row">
             <input type="range" id="melodyVol" min="0" max="150" step="1" value="100">
             <span id="melodyVolVal" class="slider-val">100%</span>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <label for="melodyDuckVol">放送被り時のメロディ音量（減衰時・1%刻み）</label>
+          <div class="slider-row">
+            <input type="range" id="melodyDuckVol" min="0" max="150" step="1" value="40">
+            <span id="melodyDuckVolVal" class="slider-val">40%</span>
           </div>
         </div>
 
@@ -933,6 +941,8 @@
 
   const melodyVolSlider = document.getElementById('melodyVol');
   const melodyVolVal = document.getElementById('melodyVolVal');
+  const melodyDuckVolSlider = document.getElementById('melodyDuckVol');
+  const melodyDuckVolVal = document.getElementById('melodyDuckVolVal');
   const broadcastJpVolSlider = document.getElementById('broadcastJpVol');
   const broadcastJpVolVal = document.getElementById('broadcastJpVolVal');
   const broadcastEnVolSlider = document.getElementById('broadcastEnVol');
@@ -961,87 +971,173 @@
   }
 
   // ==========================================
-  // Web Audio API エンジン＆個別音量（GainNode）
+  // 各種設定の永続化（localStorage）
   // ==========================================
-  const VOLUME_STORAGE_KEY = 'hasshaBellVolumes_v2';
+  const SETTINGS_STORAGE_KEY = 'hasshaBellSettings_v1';
+
+  function clampNum(val, min, max, fallback) {
+    const n = parseFloat(val);
+    if (!isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function clampInt(val, min, max, fallback) {
+    const n = parseInt(val, 10);
+    if (!isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function getPlayMode() {
+    const checked = document.querySelector('input[name="playMode"]:checked');
+    return checked ? checked.value : 'loop';
+  }
+
+  function getCloseOverlapMode() {
+    const checked = document.querySelector('input[name="closeOverlapMode"]:checked');
+    return checked ? checked.value : 'priority';
+  }
+
+  function saveAllSettings() {
+    try {
+      const payload = {
+        melodyVol: clampInt(melodyVolSlider.value, 0, 150, 100),
+        melodyDuckVol: clampInt(melodyDuckVolSlider.value, 0, 150, 40),
+        broadcastJpVol: clampInt(broadcastJpVolSlider.value, 0, 150, 100),
+        broadcastEnVol: clampInt(broadcastEnVolSlider.value, 0, 150, 100),
+        playMode: getPlayMode(),
+        gapSec: clampNum(gapSecSlider.value, 0, 5.0, 0.0),
+        delayJp: clampNum(delayJpSlider.value, 0, 3.0, 0.3),
+        closeOverlapMode: getCloseOverlapMode(),
+        cutAfterSec: clampNum(cutAfterSecSlider.value, 0, 5.0, 1.0),
+        enableEn: Boolean(enableEnCheck.checked),
+        delayEn: clampNum(delayEnSlider.value, 0, 2.0, 0.2)
+      };
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+    } catch (e) {}
+  }
+
+  function syncSettingControlsVisualState() {
+    const m = clampInt(melodyVolSlider.value, 0, 150, 100);
+    melodyVolSlider.value = String(m);
+    melodyVolVal.textContent = `${m}%`;
+
+    const md = clampInt(melodyDuckVolSlider.value, 0, 150, 40);
+    melodyDuckVolSlider.value = String(md);
+    melodyDuckVolVal.textContent = `${md}%`;
+
+    const jp = clampInt(broadcastJpVolSlider.value, 0, 150, 100);
+    broadcastJpVolSlider.value = String(jp);
+    broadcastJpVolVal.textContent = `${jp}%`;
+
+    const en = clampInt(broadcastEnVolSlider.value, 0, 150, 100);
+    broadcastEnVolSlider.value = String(en);
+    broadcastEnVolVal.textContent = `${en}%`;
+
+    const gap = clampNum(gapSecSlider.value, 0, 5.0, 0.0);
+    gapSecSlider.value = String(gap);
+    gapSecVal.textContent = `${gap.toFixed(1)} 秒`;
+    loopGapRow.style.opacity = '1';
+    gapSecSlider.disabled = false;
+
+    const dJp = clampNum(delayJpSlider.value, 0, 3.0, 0.3);
+    delayJpSlider.value = String(dJp);
+    delayJpVal.textContent = `${dJp.toFixed(1)} 秒`;
+
+    const isCutAfter = getCloseOverlapMode() === 'cutAfter';
+    cutAfterDelayRow.style.opacity = isCutAfter ? '1' : '0.45';
+    cutAfterSecSlider.disabled = !isCutAfter;
+
+    const cutSec = clampNum(cutAfterSecSlider.value, 0, 5.0, 1.0);
+    cutAfterSecSlider.value = String(cutSec);
+    cutAfterSecVal.textContent = `${cutSec.toFixed(1)} 秒`;
+
+    if (enableEnCheck.checked) {
+      englishBox.classList.remove('disabled');
+    } else {
+      englishBox.classList.add('disabled');
+    }
+
+    const dEn = clampNum(delayEnSlider.value, 0, 2.0, 0.2);
+    delayEnSlider.value = String(dEn);
+    delayEnVal.textContent = `${dEn.toFixed(1)} 秒`;
+  }
+
+  function loadSavedSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s.melodyVol !== undefined) melodyVolSlider.value = String(clampInt(s.melodyVol, 0, 150, 100));
+        if (s.melodyDuckVol !== undefined) melodyDuckVolSlider.value = String(clampInt(s.melodyDuckVol, 0, 150, 40));
+        if (s.broadcastJpVol !== undefined) broadcastJpVolSlider.value = String(clampInt(s.broadcastJpVol, 0, 150, 100));
+        if (s.broadcastEnVol !== undefined) broadcastEnVolSlider.value = String(clampInt(s.broadcastEnVol, 0, 150, 100));
+
+        if (s.playMode === 'tachikawa' || s.playMode === 'loop') {
+          const r = document.querySelector(`input[name="playMode"][value="${s.playMode}"]`);
+          if (r) r.checked = true;
+        }
+
+        if (s.gapSec !== undefined) gapSecSlider.value = String(clampNum(s.gapSec, 0, 5.0, 0.0));
+        if (s.delayJp !== undefined) delayJpSlider.value = String(clampNum(s.delayJp, 0, 3.0, 0.3));
+
+        if (s.closeOverlapMode === 'cutAfter' || s.closeOverlapMode === 'priority') {
+          const r = document.querySelector(`input[name="closeOverlapMode"][value="${s.closeOverlapMode}"]`);
+          if (r) r.checked = true;
+        }
+
+        if (s.cutAfterSec !== undefined) cutAfterSecSlider.value = String(clampNum(s.cutAfterSec, 0, 5.0, 1.0));
+        if (typeof s.enableEn === 'boolean') enableEnCheck.checked = s.enableEn;
+        if (s.delayEn !== undefined) delayEnSlider.value = String(clampNum(s.delayEn, 0, 2.0, 0.2));
+      }
+    } catch (e) {}
+    syncSettingControlsVisualState();
+  }
+
+  // ==========================================
+  // Web Audio API エンジン＆個別音量・ダッキング（GainNode）
+  // ==========================================
   let audioCtx = null;
   let melodyGainNode = null;
   let broadcastJpGainNode = null;
   let broadcastEnGainNode = null;
 
-  function clampVolPct(val) {
-    return Math.max(0, Math.min(150, parseInt(val, 10) || 0));
+  let isMelodyDucked = () => false;
+
+  function getMelodyNormalGainValue() {
+    return clampInt(melodyVolSlider.value, 0, 150, 100) / 100;
   }
 
-  function getMelodyGainValue() {
-    return clampVolPct(melodyVolSlider.value) / 100;
+  function getMelodyDuckGainValue() {
+    return clampInt(melodyDuckVolSlider.value, 0, 150, 40) / 100;
+  }
+
+  function getActiveMelodyGainValue() {
+    return isMelodyDucked() ? getMelodyDuckGainValue() : getMelodyNormalGainValue();
   }
 
   function getBroadcastJpGainValue() {
-    return clampVolPct(broadcastJpVolSlider.value) / 100;
+    return clampInt(broadcastJpVolSlider.value, 0, 150, 100) / 100;
   }
 
   function getBroadcastEnGainValue() {
-    return clampVolPct(broadcastEnVolSlider.value) / 100;
+    return clampInt(broadcastEnVolSlider.value, 0, 150, 100) / 100;
   }
 
-  function saveVolumes() {
-    try {
-      localStorage.setItem(VOLUME_STORAGE_KEY, JSON.stringify({
-        melody: clampVolPct(melodyVolSlider.value),
-        broadcastJp: clampVolPct(broadcastJpVolSlider.value),
-        broadcastEn: clampVolPct(broadcastEnVolSlider.value)
-      }));
-    } catch (e) {}
-  }
-
-  function loadSavedVolumes() {
-    try {
-      const raw = localStorage.getItem(VOLUME_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed.melody === 'number') {
-          const m = clampVolPct(parsed.melody);
-          melodyVolSlider.value = String(m);
-          melodyVolVal.textContent = `${m}%`;
-        }
-        if (typeof parsed.broadcastJp === 'number') {
-          const jp = clampVolPct(parsed.broadcastJp);
-          broadcastJpVolSlider.value = String(jp);
-          broadcastJpVolVal.textContent = `${jp}%`;
-        } else if (typeof parsed.broadcast === 'number') {
-          const jp = clampVolPct(parsed.broadcast);
-          broadcastJpVolSlider.value = String(jp);
-          broadcastJpVolVal.textContent = `${jp}%`;
-        }
-        if (typeof parsed.broadcastEn === 'number') {
-          const en = clampVolPct(parsed.broadcastEn);
-          broadcastEnVolSlider.value = String(en);
-          broadcastEnVolVal.textContent = `${en}%`;
-        } else if (typeof parsed.broadcast === 'number') {
-          const en = clampVolPct(parsed.broadcast);
-          broadcastEnVolSlider.value = String(en);
-          broadcastEnVolVal.textContent = `${en}%`;
-        }
-      }
-    } catch (e) {}
-  }
-
-  function setNodeGain(node, value, immediate) {
+  function setNodeGain(node, value, immediate, timeConstant = 0.015) {
     if (!node || !audioCtx) return;
     const now = audioCtx.currentTime;
     if (immediate) {
       node.gain.setValueAtTime(value, now);
     } else {
-      node.gain.setTargetAtTime(value, now, 0.015);
+      node.gain.setTargetAtTime(value, now, timeConstant);
     }
   }
 
-  function applyGainValues(immediate = false) {
+  function applyGainValues(immediate = false, timeConstant = 0.015) {
     if (!audioCtx) return;
-    setNodeGain(melodyGainNode, getMelodyGainValue(), immediate);
-    setNodeGain(broadcastJpGainNode, getBroadcastJpGainValue(), immediate);
-    setNodeGain(broadcastEnGainNode, getBroadcastEnGainValue(), immediate);
+    setNodeGain(melodyGainNode, getActiveMelodyGainValue(), immediate, timeConstant);
+    setNodeGain(broadcastJpGainNode, getBroadcastJpGainValue(), immediate, 0.015);
+    setNodeGain(broadcastEnGainNode, getBroadcastEnGainValue(), immediate, 0.015);
   }
 
   function ensureAudioContext() {
@@ -1050,7 +1146,7 @@
       audioCtx = new Ctx();
 
       melodyGainNode = audioCtx.createGain();
-      melodyGainNode.gain.setValueAtTime(getMelodyGainValue(), audioCtx.currentTime);
+      melodyGainNode.gain.setValueAtTime(getActiveMelodyGainValue(), audioCtx.currentTime);
       melodyGainNode.connect(audioCtx.destination);
 
       broadcastJpGainNode = audioCtx.createGain();
@@ -1081,27 +1177,30 @@
     return broadcastJpGainNode || ctx.destination;
   }
 
-  loadSavedVolumes();
+  loadSavedSettings();
 
   melodyVolSlider.addEventListener('input', () => {
-    const pct = clampVolPct(melodyVolSlider.value);
-    melodyVolVal.textContent = `${pct}%`;
-    saveVolumes();
-    applyGainValues(false);
+    syncSettingControlsVisualState();
+    saveAllSettings();
+    applyGainValues(false, 0.015);
+  });
+
+  melodyDuckVolSlider.addEventListener('input', () => {
+    syncSettingControlsVisualState();
+    saveAllSettings();
+    applyGainValues(false, 0.015);
   });
 
   broadcastJpVolSlider.addEventListener('input', () => {
-    const pct = clampVolPct(broadcastJpVolSlider.value);
-    broadcastJpVolVal.textContent = `${pct}%`;
-    saveVolumes();
-    applyGainValues(false);
+    syncSettingControlsVisualState();
+    saveAllSettings();
+    applyGainValues(false, 0.015);
   });
 
   broadcastEnVolSlider.addEventListener('input', () => {
-    const pct = clampVolPct(broadcastEnVolSlider.value);
-    broadcastEnVolVal.textContent = `${pct}%`;
-    saveVolumes();
-    applyGainValues(false);
+    syncSettingControlsVisualState();
+    saveAllSettings();
+    applyGainValues(false, 0.015);
   });
 
   btnTestBeep.addEventListener('click', () => {
@@ -1451,7 +1550,7 @@
   })();
 
   // ==========================================
-  // 再生制御・累計秒数・曲間・立川式・戸閉放送
+  // 再生制御・累計秒数・曲間・立川式・戸閉放送・ダッキング
   // ==========================================
   let melodySource = null;
   let melodyStartTime = 0;
@@ -1470,22 +1569,34 @@
   let enTimer = null;
   let overlapCutTimer = null;
 
+  function hasMelodyActive() {
+    return melodyPlaying || isInGapWait || Boolean(melodySource);
+  }
+
+  function hasBroadcastActive() {
+    return broadcastCycleActive || broadcastPlaying || Boolean(broadcastSource);
+  }
+
+  isMelodyDucked = function () {
+    return hasMelodyActive() && hasBroadcastActive();
+  };
+
+  function syncMelodyDucking(timeConstant = 0.015) {
+    if (!audioCtx || !melodyGainNode) return;
+    setNodeGain(melodyGainNode, getActiveMelodyGainValue(), false, timeConstant);
+  }
+
   function formatSec(sec) {
     if (!isFinite(sec) || sec < 0) return '0.0s';
     return `${sec.toFixed(1)}s`;
   }
 
   function getGapSec() {
-    return Math.max(0, parseFloat(gapSecSlider.value) || 0);
-  }
-
-  function getCloseOverlapMode() {
-    const checked = document.querySelector('input[name="closeOverlapMode"]:checked');
-    return checked ? checked.value : 'priority';
+    return clampNum(gapSecSlider.value, 0, 5.0, 0.0);
   }
 
   function getCutAfterSec() {
-    return Math.max(0, parseFloat(cutAfterSecSlider.value) || 0);
+    return clampNum(cutAfterSecSlider.value, 0, 5.0, 1.0);
   }
 
   function updateMelodyTelemetry() {
@@ -1508,21 +1619,20 @@
 
     melodyTimeText.textContent = `${formatSec(totalElapsed)} / ${formatSec(dur)}`;
 
+    const lapNum = Math.max(1, currentLap);
     if (mode === 'tachikawa') {
-      const chorusCount = Math.max(1, currentLap || (Math.floor(totalElapsed / dur) + 1));
       if (isInGapWait) {
-        melodyLapText.textContent = `${chorusCount}.0 コーラス → 曲間`;
+        melodyLapText.textContent = `${lapNum}.0 コーラス → 曲間`;
       } else {
         melodyLapText.textContent = tachikawaFinishOnly
-          ? `${chorusCount}.0 コーラス（完奏中）`
-          : `${chorusCount}.0 コーラス目`;
+          ? `${lapNum}.0 コーラス（完奏中）`
+          : `${lapNum}.0 コーラス目`;
       }
     } else {
       if (isInGapWait) {
-        melodyLapText.textContent = `${currentLap}周目 → 曲間`;
+        melodyLapText.textContent = `${lapNum}周目 → 曲間`;
       } else {
-        const lapFromElapsed = Math.floor(totalElapsed / dur) + 1;
-        melodyLapText.textContent = `${Math.max(currentLap, lapFromElapsed)}周目`;
+        melodyLapText.textContent = `${lapNum}周目`;
       }
     }
   }
@@ -1564,6 +1674,7 @@
     currentLap = 0;
     stopTelemetryLoop();
     updateMelodyTelemetry();
+    syncMelodyDucking(0.015);
   }
 
   function clearOverlapCutTimer() {
@@ -1585,6 +1696,7 @@
     clearOverlapCutTimer();
     broadcastPlaying = false;
     broadcastCycleActive = false;
+    syncMelodyDucking(0.02);
   }
 
   function stopBroadcastNode() {
@@ -1600,55 +1712,68 @@
   }
 
   gapSecSlider.addEventListener('input', () => {
-    gapSecVal.textContent = `${getGapSec().toFixed(1)} 秒`;
+    syncSettingControlsVisualState();
+    saveAllSettings();
   });
 
   delayJpSlider.addEventListener('input', () => {
-    delayJpVal.textContent = `${parseFloat(delayJpSlider.value).toFixed(1)} 秒`;
+    syncSettingControlsVisualState();
+    saveAllSettings();
   });
 
   cutAfterSecSlider.addEventListener('input', () => {
-    cutAfterSecVal.textContent = `${getCutAfterSec().toFixed(1)} 秒`;
+    syncSettingControlsVisualState();
+    saveAllSettings();
   });
 
   document.querySelectorAll('input[name="closeOverlapMode"]').forEach((radio) => {
     radio.addEventListener('change', () => {
-      const isCutAfter = getCloseOverlapMode() === 'cutAfter';
-      cutAfterDelayRow.style.opacity = isCutAfter ? '1' : '0.45';
-      cutAfterSecSlider.disabled = !isCutAfter;
-      if (!isCutAfter) {
+      syncSettingControlsVisualState();
+      saveAllSettings();
+      if (getCloseOverlapMode() !== 'cutAfter') {
         clearOverlapCutTimer();
       }
     });
   });
 
   delayEnSlider.addEventListener('input', () => {
-    delayEnVal.textContent = `${parseFloat(delayEnSlider.value).toFixed(1)} 秒`;
+    syncSettingControlsVisualState();
+    saveAllSettings();
   });
 
   enableEnCheck.addEventListener('change', () => {
-    if (enableEnCheck.checked) {
-      englishBox.classList.remove('disabled');
-    } else {
-      englishBox.classList.add('disabled');
-    }
+    syncSettingControlsVisualState();
+    saveAllSettings();
   });
 
   document.querySelectorAll('input[name="playMode"]').forEach((radio) => {
     radio.addEventListener('change', () => {
-      loopGapRow.style.opacity = '1';
-      gapSecSlider.disabled = false;
+      syncSettingControlsVisualState();
+      saveAllSettings();
+      const prevLap = Math.max(1, currentLap);
+      if (melodyPlaying || isInGapWait) {
+        if (getPlayMode() === 'tachikawa') {
+          tachikawaFinishOnly = !isSwitchOn;
+          if (isSwitchOn) {
+            stopMelodyNode();
+            playTachikawaMelody(prevLap);
+          }
+        } else {
+          tachikawaFinishOnly = false;
+          if (isSwitchOn) {
+            stopMelodyNode();
+            playStandardLoopLap(prevLap);
+          } else {
+            stopMelodyNode();
+          }
+        }
+      }
       updateMelodyTelemetry();
     });
   });
 
   let isSwitchOn = false;
   let offVisualTimer = null;
-
-  function getPlayMode() {
-    const checked = document.querySelector('input[name="playMode"]:checked');
-    return checked ? checked.value : 'loop';
-  }
 
   function updateSwitchVisual(onState, triggerOffMomentary = false) {
     if (onState) {
@@ -1697,13 +1822,15 @@
     }
     melodyPlaying = true;
     isInGapWait = false;
+    syncMelodyDucking(0.015);
 
     src.onended = () => {
       if (melodySource !== src) return;
       melodySource = null;
       melodyPlaying = false;
+      syncMelodyDucking(0.015);
 
-      if (!isSwitchOn || tachikawaFinishOnly) {
+      if (!isSwitchOn || tachikawaFinishOnly || getPlayMode() !== 'tachikawa') {
         tachikawaFinishOnly = false;
         currentLap = 0;
         isInGapWait = false;
@@ -1751,7 +1878,10 @@
 
   function playStandardLoopLap(lapNumber) {
     const buf = getSlotBuffer('melody');
-    if (!buf || !isSwitchOn) return;
+    if (!buf || !isSwitchOn) {
+      stopMelodyNode();
+      return;
+    }
 
     if (melodySource) {
       try {
@@ -1767,7 +1897,7 @@
 
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.loop = (gap <= 0);
+    src.loop = false;
     src.connect(getMelodyOutputNode());
 
     currentLap = lapNumber;
@@ -1776,13 +1906,17 @@
     }
     melodyPlaying = true;
     isInGapWait = false;
+    syncMelodyDucking(0.015);
 
     src.onended = () => {
       if (melodySource !== src) return;
       melodySource = null;
       melodyPlaying = false;
+      syncMelodyDucking(0.015);
 
-      if (!isSwitchOn) {
+      if (!isSwitchOn || getPlayMode() !== 'loop') {
+        currentLap = 0;
+        isInGapWait = false;
         stopTelemetryLoop();
         updateMelodyTelemetry();
         return;
@@ -1795,9 +1929,16 @@
         gapTimer = setTimeout(() => {
           gapTimer = null;
           isInGapWait = false;
-          if (!isSwitchOn || getPlayMode() !== 'loop') return;
+          if (!isSwitchOn || getPlayMode() !== 'loop') {
+            currentLap = 0;
+            stopTelemetryLoop();
+            updateMelodyTelemetry();
+            return;
+          }
           playStandardLoopLap(lapNumber + 1);
         }, Math.round(gap * 1000));
+      } else {
+        playStandardLoopLap(lapNumber + 1);
       }
     };
 
@@ -1824,6 +1965,7 @@
     if (getPlayMode() === 'tachikawa') {
       if (tachikawaFinishOnly && (melodyPlaying || isInGapWait)) {
         tachikawaFinishOnly = false;
+        syncMelodyDucking(0.015);
         updateMelodyTelemetry();
         if (isInGapWait) {
           setStatus(`立川式 曲間 待機中 → ${Math.max(1, currentLap) + 1}.0コーラス目へ`);
@@ -1843,6 +1985,7 @@
   function handleSwitchOn({ forceRestart = false } = {}) {
     if (isSwitchOn && !forceRestart) return;
     isSwitchOn = true;
+    tachikawaFinishOnly = false;
     updateSwitchVisual(true);
     startMelodyAudio();
   }
@@ -1850,7 +1993,7 @@
   function startNewBroadcastSequence() {
     finishBroadcastCycle();
 
-    const delayJpMs = Math.round(parseFloat(delayJpSlider.value) * 1000);
+    const delayJpMs = Math.round(clampNum(delayJpSlider.value, 0, 3.0, 0.3) * 1000);
     const jpBuf = getSlotBuffer('closeJp');
     const enBuf = getSlotBuffer('closeEn');
     const hasEn = enableEnCheck.checked && Boolean(enBuf);
@@ -1863,11 +2006,12 @@
     }
 
     broadcastCycleActive = true;
+    syncMelodyDucking(0.015);
 
     const startEnAfterDelay = () => {
       const nextEnBuf = getSlotBuffer('closeEn');
       if (enableEnCheck.checked && nextEnBuf) {
-        const delayEnMs = Math.round(parseFloat(delayEnSlider.value) * 1000);
+        const delayEnMs = Math.round(clampNum(delayEnSlider.value, 0, 2.0, 0.2) * 1000);
         if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
           setStatus(`英語付帯 待機中 (${(delayEnMs / 1000).toFixed(1)}秒)...`);
         }
@@ -1907,9 +2051,8 @@
     }
   }
 
-  // 戸閉放送が進行中のときに再トリガーされた場合の制御
   function triggerCloseBroadcastAfterDelay() {
-    const isAlreadyActive = broadcastCycleActive || broadcastPlaying || Boolean(broadcastSource);
+    const isAlreadyActive = hasBroadcastActive();
 
     if (isAlreadyActive) {
       if (getCloseOverlapMode() === 'cutAfter') {
@@ -1929,7 +2072,6 @@
         return;
       }
 
-      // 先着優先モード
       if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
         setStatus('戸閉放送 再生中（先着優先・重複スキップ）');
       }
@@ -1943,6 +2085,9 @@
     updateSwitchVisual(false, true);
 
     if (!isSwitchOn) {
+      if (tachikawaFinishOnly && !melodyPlaying && !isInGapWait) {
+        stopMelodyNode();
+      }
       return;
     }
 
@@ -1951,17 +2096,13 @@
     const mode = getPlayMode();
     const buf = getSlotBuffer('melody');
 
-    // 立川式：OFFしたタイミングで戸閉放送を開始しつつ、再生中のコーラスは完奏させる
     if (mode === 'tachikawa' && buf) {
       if (isInGapWait) {
-        clearGapTimer();
-        currentLap = 0;
-        stopTelemetryLoop();
-        updateMelodyTelemetry();
+        stopMelodyNode();
         triggerCloseBroadcastAfterDelay();
         return;
       }
-      if (melodyPlaying) {
+      if (melodyPlaying && melodySource) {
         tachikawaFinishOnly = true;
         updateMelodyTelemetry();
         triggerCloseBroadcastAfterDelay();
@@ -1980,6 +2121,7 @@
     src.loop = false;
     src.connect(getBroadcastOutputNode(channel));
     broadcastPlaying = true;
+    syncMelodyDucking(0.015);
     src.onended = () => {
       if (broadcastSource === src) {
         broadcastSource = null;
@@ -2156,6 +2298,7 @@
   }
 
   window.addEventListener('beforeunload', () => {
+    saveAllSettings();
     if (serialPort) {
       isPolling = false;
       serialPort.close().catch(() => {});
