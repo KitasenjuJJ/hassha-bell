@@ -1,0 +1,2009 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BSW215B3 発車ベルスイッチ シミュレーター (COM5)</title>
+<style>
+  :root {
+    --bg-color: #1c2024;
+    --panel-bg: #2a2f35;
+    --text-main: #f1f5f9;
+    --text-sub: #a3adb8;
+    --accent: #00a040;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+  }
+
+  body {
+    margin: 0;
+    padding: 24px;
+    background-color: var(--bg-color);
+    color: var(--text-main);
+    font-family: "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+
+  h1 {
+    font-size: 1.25rem;
+    margin: 0 0 22px 0;
+    letter-spacing: 0.04em;
+    border-left: 5px solid var(--accent);
+    padding-left: 12px;
+  }
+
+  .main-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 36px;
+    justify-content: center;
+    align-items: flex-start;
+    max-width: 1020px;
+    width: 100%;
+  }
+
+  /* =========================================
+     BSW215B3 スイッチ筐体 UI
+     ========================================= */
+  .switch-unit-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .bsw-assembly {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+
+  .bsw-top-section {
+    width: 204px;
+    height: 36px;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+  }
+
+  .ear {
+    position: absolute;
+    bottom: 0;
+    width: 34px;
+    height: 34px;
+    background: linear-gradient(160deg, #d5cfc0, #b5ae9e);
+    border: 2px solid #756e62;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+  }
+  .ear.left { left: 10px; }
+  .ear.right { right: 10px; }
+  .ear::after {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #22262a;
+    box-shadow: inset 0 2px 3px rgba(0,0,0,0.8);
+  }
+
+  .gland-top-wrap {
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .gland-top-cap {
+    width: 46px;
+    height: 9px;
+    background: linear-gradient(90deg, #181a1d, #3b4046 45%, #121417);
+    border-radius: 4px 4px 1px 1px;
+    border: 1px solid #0d0f11;
+  }
+  .gland-top-neck {
+    width: 54px;
+    height: 16px;
+    background: linear-gradient(90deg, #9e9789, #d4cec0 45%, #8b8477);
+    border-left: 1.5px solid #6e685c;
+    border-right: 1.5px solid #6e685c;
+  }
+
+  .bsw-body {
+    width: 204px;
+    height: 336px;
+    background: linear-gradient(155deg, #d6d0c1 0%, #c1bab0 50%, #a59e90 100%);
+    border-radius: 12px;
+    border: 2px solid #736c60;
+    padding: 22px 18px 24px 18px;
+    position: relative;
+    z-index: 3;
+    box-shadow:
+      0 18px 32px rgba(0, 0, 0, 0.6),
+      inset 0 2px 3px rgba(255, 255, 255, 0.65),
+      inset 0 -4px 8px rgba(0, 0, 0, 0.32);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  .bsw-body::before {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15);
+    pointer-events: none;
+  }
+
+  .bsw-screw {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #f8fafc, #94a3b8 70%, #64748b);
+    box-shadow:
+      0 1px 2px rgba(0,0,0,0.55),
+      inset 0 1px 1px rgba(255,255,255,0.9);
+    position: absolute;
+    z-index: 4;
+  }
+  .bsw-screw::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 2.5px;
+    width: 9px;
+    height: 1.8px;
+    background: #475569;
+    transform: rotate(22deg);
+  }
+  .bsw-screw::after {
+    content: "";
+    position: absolute;
+    top: 2.5px;
+    left: 6px;
+    width: 1.8px;
+    height: 9px;
+    background: #475569;
+    transform: rotate(22deg);
+  }
+  .bsw-screw.tl { top: 20px; left: 20px; }
+  .bsw-screw.tr { top: 20px; right: 20px; }
+  .bsw-screw.bl { bottom: 20px; left: 20px; }
+  .bsw-screw.br { bottom: 20px; right: 20px; }
+
+  .bsw-label-plate {
+    width: 112px;
+    height: 36px;
+    background-color: #ffffff;
+    color: #dc2626;
+    border: 1.5px solid #6d675c;
+    border-radius: 2px;
+    padding: 2px 6px;
+    text-align: center;
+    box-shadow:
+      inset 0 1px 2px rgba(255,255,255,0.85),
+      0 1px 2px rgba(0,0,0,0.3);
+    margin-top: 18px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .bsw-label-text {
+    font-size: 0.92rem;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  .bsw-shroud {
+    width: 92px;
+    height: 178px;
+    background: linear-gradient(180deg, #b6afa2, #c7c1b4);
+    border-radius: 9px;
+    padding: 12px 10px;
+    border: 1.5px solid #7d7669;
+    box-shadow:
+      inset 0 3px 6px rgba(0, 0, 0, 0.38),
+      0 1px 2px rgba(255, 255, 255, 0.6);
+    margin-top: 14px;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .bsw-btn {
+    width: 64px;
+    height: 62px;
+    border-radius: 5px;
+    border: 1px solid rgba(0, 0, 0, 0.5);
+    cursor: pointer;
+    font-family: "Arial Black", "Meiryo", sans-serif;
+    font-size: 1.15rem;
+    font-weight: 900;
+    letter-spacing: 0.03em;
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+    outline: none;
+    transition: transform 0.06s ease-out, box-shadow 0.06s ease-out, filter 0.06s ease-out;
+  }
+
+  .bsw-btn-on {
+    background: linear-gradient(180deg, #34383d 0%, #1c1f23 65%, #111316 100%);
+    box-shadow:
+      0 5px 0 #0a0b0d,
+      0 8px 12px rgba(0, 0, 0, 0.5),
+      inset 0 1px 2px rgba(255, 255, 255, 0.25);
+    transform: translateY(-2px);
+  }
+
+  .bsw-btn-on.pressed {
+    transform: translateY(2px);
+    box-shadow:
+      0 1px 0 #0a0b0d,
+      0 2px 4px rgba(0, 0, 0, 0.6),
+      inset 0 3px 6px rgba(0, 0, 0, 0.8);
+    filter: brightness(0.92);
+    border-bottom: 2px solid #22c55e;
+  }
+
+  .bsw-btn-off {
+    background: linear-gradient(180deg, #ef4444 0%, #dc2626 70%, #991b1b 100%);
+    box-shadow:
+      0 5px 0 #661111,
+      0 8px 12px rgba(0, 0, 0, 0.5),
+      inset 0 1px 2px rgba(255, 255, 255, 0.35);
+    transform: translateY(-2px);
+  }
+
+  .bsw-btn-off.pressed {
+    transform: translateY(2px);
+    box-shadow:
+      0 1px 0 #661111,
+      0 2px 4px rgba(0, 0, 0, 0.6),
+      inset 0 3px 6px rgba(0, 0, 0, 0.75);
+    filter: brightness(0.9);
+  }
+
+  .gland-bottom-wrap {
+    width: 176px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 0 14px;
+    z-index: 2;
+  }
+
+  .gland-sm {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .gland-sm-neck {
+    width: 34px;
+    height: 11px;
+    background: linear-gradient(90deg, #9a9385, #cfc9ba 45%, #878073);
+    border-left: 1.5px solid #6e685c;
+    border-right: 1.5px solid #6e685c;
+  }
+  .gland-sm-cap {
+    width: 38px;
+    height: 9px;
+    background: linear-gradient(90deg, #181a1d, #3b4046 45%, #121417);
+    border-radius: 1px 1px 4px 4px;
+    border: 1px solid #0d0f11;
+  }
+
+  .gland-lg {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .gland-lg-neck {
+    width: 48px;
+    height: 14px;
+    background: linear-gradient(90deg, #9a9385, #cfc9ba 45%, #878073);
+    border-left: 1.5px solid #6e685c;
+    border-right: 1.5px solid #6e685c;
+  }
+  .gland-lg-cap {
+    width: 54px;
+    height: 10px;
+    background: linear-gradient(90deg, #181a1d, #3b4046 45%, #121417);
+    border-radius: 1px 1px 4px 4px;
+    border: 1px solid #0d0f11;
+  }
+
+  .status-badge {
+    font-size: 0.85rem;
+    padding: 7px 14px;
+    border-radius: 20px;
+    background: #131619;
+    border: 1px solid #3c434c;
+    color: var(--text-sub);
+    text-align: center;
+    min-width: 240px;
+    margin-top: 6px;
+  }
+  .status-badge.error {
+    color: #fca5a5;
+    border-color: #ef4444;
+    background: #2b1416;
+  }
+
+  /* =========================================
+     設定パネル UI
+     ========================================= */
+  .settings-panel {
+    flex: 1;
+    min-width: 340px;
+    max-width: 600px;
+    background: var(--panel-bg);
+    border-radius: 12px;
+    padding: 20px 24px;
+    border: 1px solid #3c434c;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .section {
+    border-bottom: 1px solid #3c434c;
+    padding-bottom: 16px;
+  }
+  .section:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .section-title {
+    font-size: 0.95rem;
+    font-weight: bold;
+    color: #fff;
+    margin: 0 0 10px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .serial-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .btn-connect {
+    background-color: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 9px 14px;
+    border-radius: 6px;
+    font-weight: bold;
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn-connect:hover {
+    background-color: #008535;
+  }
+  .btn-connect.secondary {
+    background-color: #2563eb;
+  }
+  .btn-connect.secondary:hover {
+    background-color: #1d4ed8;
+  }
+  .btn-connect.connected {
+    background-color: #d97706;
+  }
+
+  .btn-test-beep {
+    background-color: #374151;
+    color: #f9fafb;
+    border: 1px solid #6b7280;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+  .btn-test-beep:hover {
+    background-color: #4b5563;
+  }
+
+  .serial-status {
+    font-size: 0.85rem;
+    color: var(--text-sub);
+  }
+  .serial-status.ok {
+    color: #4ade80;
+    font-weight: bold;
+  }
+
+  .control-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .control-row:last-child {
+    margin-bottom: 0;
+  }
+
+  label {
+    font-size: 0.85rem;
+    color: var(--text-sub);
+  }
+
+  select.audio-select {
+    width: 100%;
+    background: #171a1e;
+    color: #f8fafc;
+    border: 1px solid #4c5664;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+  select.audio-select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .file-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  input[type="file"] {
+    background: #1c2024;
+    border: 1px solid #454d57;
+    padding: 6px;
+    border-radius: 6px;
+    color: var(--text-main);
+    font-size: 0.8rem;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .btn-clear-audio {
+    background: #3a4048;
+    color: #e2e8f0;
+    border: 1px solid #555e6a;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-clear-audio:hover {
+    background: #4b535e;
+  }
+
+  .library-list {
+    max-height: 180px;
+    overflow-y: auto;
+    background: #171a1e;
+    border: 1px solid #353c45;
+    border-radius: 8px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .library-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #21262c;
+    font-size: 0.82rem;
+  }
+
+  .cat-badge {
+    font-size: 0.7rem;
+    font-weight: bold;
+    padding: 2px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .cat-badge.melody {
+    background: #14532d;
+    color: #86efac;
+  }
+  .cat-badge.closeJp {
+    background: #1e3a8a;
+    color: #93c5fd;
+  }
+  .cat-badge.closeEn {
+    background: #581c87;
+    color: #e9d5ff;
+  }
+
+  .library-item-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #e2e8f0;
+    flex: 1;
+  }
+
+  .library-item-dur {
+    font-family: monospace;
+    color: #93c5fd;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  .btn-lib-del {
+    background: #451a1a;
+    color: #fca5a5;
+    border: 1px solid #7f1d1d;
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-size: 0.74rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-lib-del:hover {
+    background: #7f1d1d;
+    color: #fff;
+  }
+
+  .melody-telemetry {
+    display: flex;
+    gap: 12px;
+    background: #161a1e;
+    border: 1px solid #383f48;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: monospace;
+  }
+  .telemetry-box {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .telemetry-label {
+    font-family: "Meiryo", sans-serif;
+    font-size: 0.72rem;
+    color: var(--text-sub);
+  }
+  .telemetry-value {
+    font-size: 1rem;
+    font-weight: bold;
+    color: #4ade80;
+  }
+
+  .radio-group {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .radio-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-main);
+    cursor: pointer;
+    font-size: 0.88rem;
+    background: #1c2024;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid #454d57;
+    flex: 1;
+  }
+
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .slider-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+  .slider-val {
+    font-family: monospace;
+    font-size: 0.95rem;
+    min-width: 56px;
+    text-align: right;
+    color: #fff;
+  }
+
+  .checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-main);
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+
+  .english-box {
+    background: #21252a;
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid #3c434c;
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .english-box.disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .hint {
+    font-size: 0.78rem;
+    color: #8f99a4;
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+
+  <h1>BSW215B3 発車ベルスイッチ コントローラー（USB / COM5）</h1>
+
+  <div class="main-container">
+    <!-- 左側：BSW215B3 筐体 -->
+    <div class="switch-unit-wrapper">
+      <div class="bsw-assembly">
+        <div class="bsw-top-section">
+          <div class="ear left"></div>
+          <div class="gland-top-wrap">
+            <div class="gland-top-cap"></div>
+            <div class="gland-top-neck"></div>
+          </div>
+          <div class="ear right"></div>
+        </div>
+
+        <div class="bsw-body">
+          <div class="bsw-screw tl"></div>
+          <div class="bsw-screw tr"></div>
+          <div class="bsw-screw bl"></div>
+          <div class="bsw-screw br"></div>
+
+          <div class="bsw-label-plate">
+            <div class="bsw-label-text">発車ベル</div>
+          </div>
+
+          <div class="bsw-shroud">
+            <button type="button" id="btnOn" class="bsw-btn bsw-btn-on" title="ON (クリック / Space / Enter)">ON</button>
+            <button type="button" id="btnOff" class="bsw-btn bsw-btn-off" title="OFF (クリック / Esc)">OFF</button>
+          </div>
+        </div>
+
+        <div class="gland-bottom-wrap">
+          <div class="gland-sm">
+            <div class="gland-sm-neck"></div>
+            <div class="gland-sm-cap"></div>
+          </div>
+          <div class="gland-lg">
+            <div class="gland-lg-neck"></div>
+            <div class="gland-lg-cap"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="stateDisplay" class="status-badge">待機中 (OFF)</div>
+      <div class="hint" style="text-align:center;">
+        実物スイッチ連動 / ON・OFFクリック<br>
+        [Space/Enter]: ON / [Esc]: OFF
+      </div>
+    </div>
+
+    <!-- 右側：設定パネル -->
+    <div class="settings-panel">
+      <!-- 1. 実物スイッチ接続 (COM5) -->
+      <div class="section">
+        <div class="section-title">
+          <span>1. USBシリアル接続（COM5）</span>
+          <button type="button" id="btnTestBeep" class="btn-test-beep">🔊 音声出力テスト</button>
+        </div>
+        <div class="serial-bar">
+          <button type="button" id="btnAutoCom5" class="btn-connect secondary">COM5 へ接続</button>
+          <button type="button" id="btnSelectPort" class="btn-connect">ポートを選択して接続</button>
+        </div>
+        <div style="margin-top: 8px;">
+          <span id="serialStatus" class="serial-status">未接続（画面クリック・キー操作有効）</span>
+        </div>
+        <div class="hint" style="margin-top:6px;">
+          ※「どこでも発車ベル」などCOM5を使う他アプリは終了してください。<br>
+          ※ 4番ピン(DTR)=High / 7番ピン(RTS)=Low / 6番ピン(DSR)=入力で監視します。
+        </div>
+      </div>
+
+      <!-- 2. 発車メロディ設定 -->
+      <div class="section">
+        <div class="section-title">2. 発車メロディ設定</div>
+        <div class="control-row">
+          <label for="selectMelody">保存済みメロディから選択（名前順）</label>
+          <select id="selectMelody" class="audio-select">
+            <option value="">-- 未選択 --</option>
+          </select>
+        </div>
+        <div class="control-row">
+          <label for="fileMelody">メロディ音源を追加（複数可・自動保存）</label>
+          <div class="file-row">
+            <input type="file" id="fileMelody" accept="audio/*" multiple>
+            <button type="button" id="clearMelody" class="btn-clear-audio">選択解除</button>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <div class="melody-telemetry">
+            <div class="telemetry-box">
+              <span class="telemetry-label">再生秒数（累計 / 1周）</span>
+              <span id="melodyTimeText" class="telemetry-value">0.0s / 0.0s</span>
+            </div>
+            <div class="telemetry-box">
+              <span class="telemetry-label">周回数・コーラス</span>
+              <span id="melodyLapText" class="telemetry-value">- 周目</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <label>鳴動モード切替</label>
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" name="playMode" value="loop" checked>
+              標準（ON中ループ・途中切り）
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="playMode" value="tachikawa">
+              立川式（途中切りでも完奏・即戸閉）
+            </label>
+          </div>
+        </div>
+
+        <div id="loopGapRow" class="control-row">
+          <label for="gapSec">曲間秒数（周回・コーラス間の無音時間・両モード共通）</label>
+          <div class="slider-row">
+            <input type="range" id="gapSec" min="0" max="5.0" step="0.1" value="0.0">
+            <span id="gapSecVal" class="slider-val">0.0 秒</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 戸閉放送設定 -->
+      <div class="section">
+        <div class="section-title">3. 戸閉放送（ドア閉め放送）設定</div>
+        <div class="control-row">
+          <label for="selectCloseJp">戸閉日本語（保存済みから選択・名前順）</label>
+          <select id="selectCloseJp" class="audio-select">
+            <option value="">-- 未選択 --</option>
+          </select>
+        </div>
+        <div class="control-row">
+          <label for="fileCloseJp">戸閉日本語 音源を追加（複数可・自動保存）</label>
+          <div class="file-row">
+            <input type="file" id="fileCloseJp" accept="audio/*" multiple>
+            <button type="button" id="clearCloseJp" class="btn-clear-audio">選択解除</button>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <label for="delayJp">OFF後から日本語放送までの遅延時間</label>
+          <div class="slider-row">
+            <input type="range" id="delayJp" min="0" max="3.0" step="0.1" value="0.3">
+            <span id="delayJpVal" class="slider-val">0.3 秒</span>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <label>戸閉放送中の重複トリガー時（打ち返し等）の挙動</label>
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" name="closeOverlapMode" value="priority" checked>
+              先着優先（重複を流さない）
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="closeOverlapMode" value="cutAfter">
+              n.n秒後に打ち切って再鳴動
+            </label>
+          </div>
+        </div>
+
+        <div id="cutAfterDelayRow" class="control-row" style="opacity: 0.45;">
+          <label for="cutAfterSec">重複発生から現在の戸閉放送を打ち切るまでの秒数（n.n秒）</label>
+          <div class="slider-row">
+            <input type="range" id="cutAfterSec" min="0" max="5.0" step="0.1" value="1.0" disabled>
+            <span id="cutAfterSecVal" class="slider-val">1.0 秒</span>
+          </div>
+        </div>
+
+        <div class="control-row" style="margin-top: 10px;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="enableEn">
+            英語付帯放送を有効にする（日本語放送の後に再生）
+          </label>
+
+          <div id="englishBox" class="english-box disabled">
+            <div class="control-row">
+              <label for="selectCloseEn">戸閉英語（保存済みから選択・名前順）</label>
+              <select id="selectCloseEn" class="audio-select">
+                <option value="">-- 未選択 --</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <label for="fileCloseEn">戸閉英語 音源を追加（複数可・自動保存）</label>
+              <div class="file-row">
+                <input type="file" id="fileCloseEn" accept="audio/*" multiple>
+                <button type="button" id="clearCloseEn" class="btn-clear-audio">選択解除</button>
+              </div>
+            </div>
+            <div class="control-row">
+              <label for="delayEn">日本語終了から英語放送までの間隔</label>
+              <div class="slider-row">
+                <input type="range" id="delayEn" min="0" max="2.0" step="0.1" value="0.2">
+                <span id="delayEnVal" class="slider-val">0.2 秒</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 保存済み音声ライブラリ（下部配置・名前順） -->
+      <div class="section">
+        <div class="section-title">
+          <span>4. 保存済み音声ライブラリ（名前順）</span>
+          <span id="libraryCount" class="hint" style="margin:0;">0件</span>
+        </div>
+        <div id="libraryList" class="library-list">
+          <div class="hint" style="padding: 8px; text-align: center;">保存済みの音源はありません</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const btnOn = document.getElementById('btnOn');
+  const btnOff = document.getElementById('btnOff');
+  const stateDisplay = document.getElementById('stateDisplay');
+  const btnTestBeep = document.getElementById('btnTestBeep');
+
+  const btnAutoCom5 = document.getElementById('btnAutoCom5');
+  const btnSelectPort = document.getElementById('btnSelectPort');
+  const serialStatus = document.getElementById('serialStatus');
+
+  const libraryListEl = document.getElementById('libraryList');
+  const libraryCountEl = document.getElementById('libraryCount');
+
+  const selectMelody = document.getElementById('selectMelody');
+  const selectCloseJp = document.getElementById('selectCloseJp');
+  const selectCloseEn = document.getElementById('selectCloseEn');
+
+  const fileMelody = document.getElementById('fileMelody');
+  const fileCloseJp = document.getElementById('fileCloseJp');
+  const fileCloseEn = document.getElementById('fileCloseEn');
+
+  const clearMelody = document.getElementById('clearMelody');
+  const clearCloseJp = document.getElementById('clearCloseJp');
+  const clearCloseEn = document.getElementById('clearCloseEn');
+
+  const melodyTimeText = document.getElementById('melodyTimeText');
+  const melodyLapText = document.getElementById('melodyLapText');
+
+  const gapSecSlider = document.getElementById('gapSec');
+  const gapSecVal = document.getElementById('gapSecVal');
+  const loopGapRow = document.getElementById('loopGapRow');
+
+  const delayJpSlider = document.getElementById('delayJp');
+  const delayJpVal = document.getElementById('delayJpVal');
+  const cutAfterSecSlider = document.getElementById('cutAfterSec');
+  const cutAfterSecVal = document.getElementById('cutAfterSecVal');
+  const cutAfterDelayRow = document.getElementById('cutAfterDelayRow');
+  const enableEnCheck = document.getElementById('enableEn');
+  const englishBox = document.getElementById('englishBox');
+  const delayEnSlider = document.getElementById('delayEn');
+  const delayEnVal = document.getElementById('delayEnVal');
+
+  function setStatus(text, isError = false) {
+    stateDisplay.textContent = text;
+    stateDisplay.classList.toggle('error', isError);
+  }
+
+  // ==========================================
+  // Web Audio API エンジン
+  // ==========================================
+  let audioCtx = null;
+
+  function ensureAudioContext() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  btnTestBeep.addEventListener('click', () => {
+    const ctx = ensureAudioContext();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.setValueAtTime(1174.66, now + 0.15);
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.45);
+    setStatus('テスト音（ピポッ）を出力しました');
+  });
+
+  // ==========================================
+  // IndexedDB ライブラリ保存（カテゴリ別）
+  // ==========================================
+  const DB_NAME = 'HasshaBellLibraryDB_v2';
+  const DB_VERSION = 1;
+  const STORE_NAME = 'libraryItems';
+  const SELECTION_STORAGE_KEY = 'hasshaBellSelectedSlots_v2';
+
+  const CATEGORY_LABELS = {
+    melody: 'メロディ',
+    closeJp: '戸閉日本語',
+    closeEn: '戸閉英語'
+  };
+
+  function openLibraryDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function saveLibraryItemToDB(item) {
+    const db = await openLibraryDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(item);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function getAllLibraryItemsFromDB() {
+    const db = await openLibraryDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function deleteLibraryItemFromDB(id) {
+    const db = await openLibraryDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  // ==========================================
+  // ライブラリ＆スロット管理（名前順ソート）
+  // ==========================================
+  const libraryMap = new Map();
+
+  const slotSelects = {
+    melody: selectMelody,
+    closeJp: selectCloseJp,
+    closeEn: selectCloseEn
+  };
+
+  const slotSelectedIds = {
+    melody: '',
+    closeJp: '',
+    closeEn: ''
+  };
+
+  function compareByName(a, b) {
+    return a.name.localeCompare(b.name, 'ja', { numeric: true, sensitivity: 'base' });
+  }
+
+  function saveSelectedIds() {
+    try {
+      localStorage.setItem(SELECTION_STORAGE_KEY, JSON.stringify(slotSelectedIds));
+    } catch (e) {}
+  }
+
+  function loadSavedSelectedIds() {
+    try {
+      const raw = localStorage.getItem(SELECTION_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.melody) slotSelectedIds.melody = parsed.melody;
+        if (parsed.closeJp) slotSelectedIds.closeJp = parsed.closeJp;
+        if (parsed.closeEn) slotSelectedIds.closeEn = parsed.closeEn;
+      }
+    } catch (e) {}
+  }
+
+  function getSlotBuffer(slot) {
+    const id = slotSelectedIds[slot];
+    if (!id) return null;
+    const entry = libraryMap.get(id);
+    return entry ? entry.audioBuffer : null;
+  }
+
+  function getSortedItemsByCategory(category) {
+    return Array.from(libraryMap.values())
+      .filter(item => item.category === category)
+      .sort(compareByName);
+  }
+
+  function refreshSelectOptions(slot) {
+    const selectEl = slotSelects[slot];
+    const currentId = slotSelectedIds[slot];
+    const catItems = getSortedItemsByCategory(slot);
+
+    selectEl.innerHTML = '';
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = '-- 未選択 --';
+    selectEl.appendChild(emptyOpt);
+
+    for (const entry of catItems) {
+      const opt = document.createElement('option');
+      opt.value = entry.id;
+      opt.textContent = `${entry.name} (${entry.duration.toFixed(1)}秒)`;
+      selectEl.appendChild(opt);
+    }
+
+    const valid = catItems.some(item => item.id === currentId);
+    if (!valid && currentId) {
+      slotSelectedIds[slot] = '';
+      if (slot === 'melody') stopMelodyNode();
+      else stopBroadcastNode();
+    }
+    selectEl.value = valid ? currentId : '';
+  }
+
+  function renderLibraryUI() {
+    for (const slot of ['melody', 'closeJp', 'closeEn']) {
+      refreshSelectOptions(slot);
+    }
+    saveSelectedIds();
+    updateMelodyTelemetry();
+
+    const allSorted = Array.from(libraryMap.values()).sort((a, b) => {
+      const byName = compareByName(a, b);
+      if (byName !== 0) return byName;
+      return (CATEGORY_LABELS[a.category] || '').localeCompare(CATEGORY_LABELS[b.category] || '', 'ja');
+    });
+
+    libraryCountEl.textContent = `${allSorted.length}件`;
+    libraryListEl.innerHTML = '';
+
+    if (allSorted.length === 0) {
+      const emptyDiv = document.createElement('div');
+      emptyDiv.className = 'hint';
+      emptyDiv.style.padding = '8px';
+      emptyDiv.style.textAlign = 'center';
+      emptyDiv.textContent = '保存済みの音源はありません';
+      libraryListEl.appendChild(emptyDiv);
+      return;
+    }
+
+    for (const entry of allSorted) {
+      const row = document.createElement('div');
+      row.className = 'library-item';
+
+      const badge = document.createElement('span');
+      badge.className = `cat-badge ${entry.category}`;
+      badge.textContent = CATEGORY_LABELS[entry.category] || entry.category;
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'library-item-name';
+      nameSpan.textContent = entry.name;
+      nameSpan.title = entry.name;
+
+      const durSpan = document.createElement('span');
+      durSpan.className = 'library-item-dur';
+      durSpan.textContent = `${entry.duration.toFixed(1)}s`;
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-lib-del';
+      delBtn.textContent = '削除';
+      delBtn.addEventListener('click', async () => {
+        libraryMap.delete(entry.id);
+        renderLibraryUI();
+        try {
+          await deleteLibraryItemFromDB(entry.id);
+        } catch (e) {
+          console.warn('ライブラリ削除エラー:', e);
+        }
+      });
+
+      row.appendChild(badge);
+      row.appendChild(nameSpan);
+      row.appendChild(durSpan);
+      row.appendChild(delBtn);
+      libraryListEl.appendChild(row);
+    }
+  }
+
+  async function addFileToLibrary(category, file, persist = true) {
+    const ctx = ensureAudioContext();
+    const rawBuf = await file.arrayBuffer();
+    const copyForSave = rawBuf.slice(0);
+    const decoded = await ctx.decodeAudioData(rawBuf);
+
+    for (const existing of libraryMap.values()) {
+      if (
+        existing.category === category &&
+        existing.name === file.name &&
+        Math.abs(existing.duration - decoded.duration) < 0.05
+      ) {
+        return existing.id;
+      }
+    }
+
+    const id = `aud_${category}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const record = {
+      id,
+      category,
+      name: file.name,
+      duration: decoded.duration,
+      data: copyForSave
+    };
+
+    libraryMap.set(id, {
+      id: record.id,
+      category: record.category,
+      name: record.name,
+      duration: record.duration,
+      audioBuffer: decoded
+    });
+
+    if (persist) {
+      try {
+        await saveLibraryItemToDB(record);
+      } catch (e) {
+        console.warn('DB保存スキップ:', e);
+      }
+    }
+
+    return id;
+  }
+
+  function bindSlotSelect(slot, selectEl) {
+    selectEl.addEventListener('change', () => {
+      slotSelectedIds[slot] = selectEl.value;
+      saveSelectedIds();
+      if (slot === 'melody') {
+        stopMelodyNode();
+        updateMelodyTelemetry();
+      } else {
+        stopBroadcastNode();
+      }
+    });
+  }
+
+  bindSlotSelect('melody', selectMelody);
+  bindSlotSelect('closeJp', selectCloseJp);
+  bindSlotSelect('closeEn', selectCloseEn);
+
+  function bindSlotFileAndClear(slot, fileInput, clearBtn) {
+    fileInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+
+      const label = CATEGORY_LABELS[slot] || slot;
+      setStatus(`${label}に${files.length}件を追加中...`);
+      let lastAddedId = '';
+      let addedCount = 0;
+
+      for (const f of files) {
+        try {
+          lastAddedId = await addFileToLibrary(slot, f, true);
+          addedCount++;
+        } catch (err) {
+          console.warn(`「${f.name}」の読み込み失敗:`, err);
+        }
+      }
+
+      if (lastAddedId) {
+        slotSelectedIds[slot] = lastAddedId;
+      }
+      fileInput.value = '';
+      renderLibraryUI();
+      setStatus(addedCount > 0 ? `${label}に${addedCount}件追加しました` : '音源の読み込みに失敗しました', addedCount === 0);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      slotSelectedIds[slot] = '';
+      if (slot === 'melody') stopMelodyNode();
+      else stopBroadcastNode();
+      renderLibraryUI();
+    });
+  }
+
+  bindSlotFileAndClear('melody', fileMelody, clearMelody);
+  bindSlotFileAndClear('closeJp', fileCloseJp, clearCloseJp);
+  bindSlotFileAndClear('closeEn', fileCloseEn, clearCloseEn);
+
+  (async function restoreLibraryAndSelection() {
+    loadSavedSelectedIds();
+    try {
+      const ctx = ensureAudioContext();
+      const stored = await getAllLibraryItemsFromDB();
+      for (const rec of stored) {
+        if (!rec || !rec.data) continue;
+        const cat = rec.category || 'melody';
+        try {
+          const decoded = await ctx.decodeAudioData(rec.data.slice(0));
+          libraryMap.set(rec.id, {
+            id: rec.id,
+            category: cat,
+            name: rec.name,
+            duration: decoded.duration,
+            audioBuffer: decoded
+          });
+        } catch (decErr) {
+          console.warn(`保存済み「${rec.name}」のデコード失敗:`, decErr);
+        }
+      }
+    } catch (err) {
+      console.warn('ライブラリ復元エラー:', err);
+    }
+    renderLibraryUI();
+  })();
+
+  // ==========================================
+  // 再生制御・累計秒数・曲間・立川式・戸閉放送
+  // ==========================================
+  let melodySource = null;
+  let melodyStartTime = 0;
+  let melodyPlaying = false;
+  let isInGapWait = false;
+  let currentLap = 0;
+  let tachikawaFinishOnly = false;
+  let gapTimer = null;
+  let telemetryTimer = null;
+
+  // 戸閉放送の状態管理（先着優先 / n.n秒後打ち切り再鳴動）
+  let broadcastSource = null;
+  let broadcastPlaying = false;
+  let broadcastCycleActive = false;
+  let jpTimer = null;
+  let enTimer = null;
+  let overlapCutTimer = null;
+
+  function formatSec(sec) {
+    if (!isFinite(sec) || sec < 0) return '0.0s';
+    return `${sec.toFixed(1)}s`;
+  }
+
+  function getGapSec() {
+    return Math.max(0, parseFloat(gapSecSlider.value) || 0);
+  }
+
+  function getCloseOverlapMode() {
+    const checked = document.querySelector('input[name="closeOverlapMode"]:checked');
+    return checked ? checked.value : 'priority';
+  }
+
+  function getCutAfterSec() {
+    return Math.max(0, parseFloat(cutAfterSecSlider.value) || 0);
+  }
+
+  function updateMelodyTelemetry() {
+    const buf = getSlotBuffer('melody');
+    if (!buf) {
+      melodyTimeText.textContent = '0.0s / 0.0s';
+      melodyLapText.textContent = '- 周目';
+      return;
+    }
+
+    const dur = buf.duration;
+    if (!melodyPlaying && !isInGapWait) {
+      melodyTimeText.textContent = `0.0s / ${formatSec(dur)}`;
+      melodyLapText.textContent = '- 周目';
+      return;
+    }
+
+    const totalElapsed = audioCtx ? Math.max(0, audioCtx.currentTime - melodyStartTime) : 0;
+    const mode = getPlayMode();
+
+    melodyTimeText.textContent = `${formatSec(totalElapsed)} / ${formatSec(dur)}`;
+
+    if (mode === 'tachikawa') {
+      const chorusCount = Math.max(1, currentLap || (Math.floor(totalElapsed / dur) + 1));
+      if (isInGapWait) {
+        melodyLapText.textContent = `${chorusCount}.0 コーラス → 曲間`;
+      } else {
+        melodyLapText.textContent = tachikawaFinishOnly
+          ? `${chorusCount}.0 コーラス（完奏中）`
+          : `${chorusCount}.0 コーラス目`;
+      }
+    } else {
+      if (isInGapWait) {
+        melodyLapText.textContent = `${currentLap}周目 → 曲間`;
+      } else {
+        const lapFromElapsed = Math.floor(totalElapsed / dur) + 1;
+        melodyLapText.textContent = `${Math.max(currentLap, lapFromElapsed)}周目`;
+      }
+    }
+  }
+
+  function startTelemetryLoop() {
+    stopTelemetryLoop();
+    telemetryTimer = setInterval(() => {
+      updateMelodyTelemetry();
+    }, 50);
+  }
+
+  function stopTelemetryLoop() {
+    if (telemetryTimer) {
+      clearInterval(telemetryTimer);
+      telemetryTimer = null;
+    }
+  }
+
+  function clearGapTimer() {
+    if (gapTimer) {
+      clearTimeout(gapTimer);
+      gapTimer = null;
+    }
+    isInGapWait = false;
+  }
+
+  function stopMelodyNode() {
+    clearGapTimer();
+    if (melodySource) {
+      try {
+        melodySource.onended = null;
+        melodySource.stop();
+        melodySource.disconnect();
+      } catch (e) {}
+      melodySource = null;
+    }
+    melodyPlaying = false;
+    tachikawaFinishOnly = false;
+    currentLap = 0;
+    stopTelemetryLoop();
+    updateMelodyTelemetry();
+  }
+
+  function clearOverlapCutTimer() {
+    if (overlapCutTimer) {
+      clearTimeout(overlapCutTimer);
+      overlapCutTimer = null;
+    }
+  }
+
+  function finishBroadcastCycle() {
+    if (jpTimer) {
+      clearTimeout(jpTimer);
+      jpTimer = null;
+    }
+    if (enTimer) {
+      clearTimeout(enTimer);
+      enTimer = null;
+    }
+    clearOverlapCutTimer();
+    broadcastPlaying = false;
+    broadcastCycleActive = false;
+  }
+
+  function stopBroadcastNode() {
+    if (broadcastSource) {
+      try {
+        broadcastSource.onended = null;
+        broadcastSource.stop();
+        broadcastSource.disconnect();
+      } catch (e) {}
+      broadcastSource = null;
+    }
+    finishBroadcastCycle();
+  }
+
+  gapSecSlider.addEventListener('input', () => {
+    gapSecVal.textContent = `${getGapSec().toFixed(1)} 秒`;
+  });
+
+  delayJpSlider.addEventListener('input', () => {
+    delayJpVal.textContent = `${parseFloat(delayJpSlider.value).toFixed(1)} 秒`;
+  });
+
+  cutAfterSecSlider.addEventListener('input', () => {
+    cutAfterSecVal.textContent = `${getCutAfterSec().toFixed(1)} 秒`;
+  });
+
+  document.querySelectorAll('input[name="closeOverlapMode"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      const isCutAfter = getCloseOverlapMode() === 'cutAfter';
+      cutAfterDelayRow.style.opacity = isCutAfter ? '1' : '0.45';
+      cutAfterSecSlider.disabled = !isCutAfter;
+      if (!isCutAfter) {
+        clearOverlapCutTimer();
+      }
+    });
+  });
+
+  delayEnSlider.addEventListener('input', () => {
+    delayEnVal.textContent = `${parseFloat(delayEnSlider.value).toFixed(1)} 秒`;
+  });
+
+  enableEnCheck.addEventListener('change', () => {
+    if (enableEnCheck.checked) {
+      englishBox.classList.remove('disabled');
+    } else {
+      englishBox.classList.add('disabled');
+    }
+  });
+
+  document.querySelectorAll('input[name="playMode"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      loopGapRow.style.opacity = '1';
+      gapSecSlider.disabled = false;
+      updateMelodyTelemetry();
+    });
+  });
+
+  let isSwitchOn = false;
+  let offVisualTimer = null;
+
+  function getPlayMode() {
+    const checked = document.querySelector('input[name="playMode"]:checked');
+    return checked ? checked.value : 'loop';
+  }
+
+  function updateSwitchVisual(onState, triggerOffMomentary = false) {
+    if (onState) {
+      btnOn.classList.add('pressed');
+      btnOff.classList.remove('pressed');
+    } else {
+      btnOn.classList.remove('pressed');
+      if (triggerOffMomentary) {
+        btnOff.classList.add('pressed');
+        if (offVisualTimer) clearTimeout(offVisualTimer);
+        offVisualTimer = setTimeout(() => {
+          btnOff.classList.remove('pressed');
+        }, 220);
+      }
+    }
+  }
+
+  function playTachikawaMelody(chorusIndex = 1) {
+    const buf = getSlotBuffer('melody');
+    if (!buf) {
+      stopMelodyNode();
+      setStatus(isSwitchOn ? 'ON（メロディ未選択）' : '待機中 (OFF)');
+      return;
+    }
+
+    if (melodySource) {
+      try {
+        melodySource.onended = null;
+        melodySource.stop();
+        melodySource.disconnect();
+      } catch (e) {}
+      melodySource = null;
+    }
+
+    const ctx = ensureAudioContext();
+    const gap = getGapSec();
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = false;
+    src.connect(ctx.destination);
+
+    currentLap = chorusIndex;
+    if (chorusIndex === 1) {
+      melodyStartTime = ctx.currentTime;
+    }
+    melodyPlaying = true;
+    isInGapWait = false;
+
+    src.onended = () => {
+      if (melodySource !== src) return;
+      melodySource = null;
+      melodyPlaying = false;
+
+      if (!isSwitchOn || tachikawaFinishOnly) {
+        tachikawaFinishOnly = false;
+        currentLap = 0;
+        isInGapWait = false;
+        stopTelemetryLoop();
+        updateMelodyTelemetry();
+        if (!isSwitchOn && !broadcastCycleActive && !broadcastPlaying) {
+          setStatus('待機中 (OFF)');
+        }
+        return;
+      }
+
+      if (gap > 0) {
+        isInGapWait = true;
+        updateMelodyTelemetry();
+        setStatus(`立川式 曲間 待機中 (${gap.toFixed(1)}秒) → ${chorusIndex + 1}.0コーラス目へ`);
+        gapTimer = setTimeout(() => {
+          gapTimer = null;
+          isInGapWait = false;
+          if (!isSwitchOn || tachikawaFinishOnly || getPlayMode() !== 'tachikawa') {
+            currentLap = 0;
+            stopTelemetryLoop();
+            updateMelodyTelemetry();
+            return;
+          }
+          playTachikawaMelody(chorusIndex + 1);
+        }, Math.round(gap * 1000));
+      } else {
+        playTachikawaMelody(chorusIndex + 1);
+      }
+    };
+
+    melodySource = src;
+    src.start(0);
+    updateMelodyTelemetry();
+    startTelemetryLoop();
+
+    if (!isSwitchOn) {
+      setStatus(`立川式 完奏中（${chorusIndex}.0コーラス目・戸閉放送進行中）`);
+    } else if (gap > 0) {
+      setStatus(`鳴動中（立川式・${chorusIndex}.0コーラス目 / 曲間${gap.toFixed(1)}s）`);
+    } else {
+      setStatus(`鳴動中（立川式・${chorusIndex}.0コーラス目）`);
+    }
+  }
+
+  function playStandardLoopLap(lapNumber) {
+    const buf = getSlotBuffer('melody');
+    if (!buf || !isSwitchOn) return;
+
+    if (melodySource) {
+      try {
+        melodySource.onended = null;
+        melodySource.stop();
+        melodySource.disconnect();
+      } catch (e) {}
+      melodySource = null;
+    }
+
+    const ctx = ensureAudioContext();
+    const gap = getGapSec();
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = (gap <= 0);
+    src.connect(ctx.destination);
+
+    currentLap = lapNumber;
+    if (lapNumber === 1) {
+      melodyStartTime = ctx.currentTime;
+    }
+    melodyPlaying = true;
+    isInGapWait = false;
+
+    src.onended = () => {
+      if (melodySource !== src) return;
+      melodySource = null;
+      melodyPlaying = false;
+
+      if (!isSwitchOn) {
+        stopTelemetryLoop();
+        updateMelodyTelemetry();
+        return;
+      }
+
+      if (gap > 0) {
+        isInGapWait = true;
+        updateMelodyTelemetry();
+        setStatus(`曲間 待機中 (${gap.toFixed(1)}秒) → ${lapNumber + 1}周目へ`);
+        gapTimer = setTimeout(() => {
+          gapTimer = null;
+          isInGapWait = false;
+          if (!isSwitchOn || getPlayMode() !== 'loop') return;
+          playStandardLoopLap(lapNumber + 1);
+        }, Math.round(gap * 1000));
+      }
+    };
+
+    melodySource = src;
+    src.start(0);
+    updateMelodyTelemetry();
+    startTelemetryLoop();
+
+    if (gap > 0) {
+      setStatus(`鳴動中（標準ループ・${lapNumber}周目 / 曲間${gap.toFixed(1)}s）`);
+    } else {
+      setStatus(`鳴動中（標準ループ・${lapNumber}周目）`);
+    }
+  }
+
+  function startMelodyAudio() {
+    const buf = getSlotBuffer('melody');
+    if (!buf) {
+      stopMelodyNode();
+      setStatus(isSwitchOn ? 'ON（メロディ未選択）' : '待機中 (OFF)');
+      return;
+    }
+
+    if (getPlayMode() === 'tachikawa') {
+      if (tachikawaFinishOnly && (melodyPlaying || isInGapWait)) {
+        tachikawaFinishOnly = false;
+        updateMelodyTelemetry();
+        if (isInGapWait) {
+          setStatus(`立川式 曲間 待機中 → ${Math.max(1, currentLap) + 1}.0コーラス目へ`);
+        } else {
+          setStatus(`鳴動中（立川式・${Math.max(1, currentLap)}.0コーラス目）`);
+        }
+        return;
+      }
+      stopMelodyNode();
+      playTachikawaMelody(1);
+    } else {
+      stopMelodyNode();
+      playStandardLoopLap(1);
+    }
+  }
+
+  function handleSwitchOn({ forceRestart = false } = {}) {
+    if (isSwitchOn && !forceRestart) return;
+    isSwitchOn = true;
+    updateSwitchVisual(true);
+    startMelodyAudio();
+  }
+
+  function startNewBroadcastSequence() {
+    finishBroadcastCycle();
+
+    const delayJpMs = Math.round(parseFloat(delayJpSlider.value) * 1000);
+    const jpBuf = getSlotBuffer('closeJp');
+    const enBuf = getSlotBuffer('closeEn');
+    const hasEn = enableEnCheck.checked && Boolean(enBuf);
+
+    if (!jpBuf && !hasEn) {
+      if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+        setStatus('待機中 (OFF)');
+      }
+      return;
+    }
+
+    broadcastCycleActive = true;
+
+    const startEnAfterDelay = () => {
+      const nextEnBuf = getSlotBuffer('closeEn');
+      if (enableEnCheck.checked && nextEnBuf) {
+        const delayEnMs = Math.round(parseFloat(delayEnSlider.value) * 1000);
+        if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+          setStatus(`英語付帯 待機中 (${(delayEnMs / 1000).toFixed(1)}秒)...`);
+        }
+        enTimer = setTimeout(() => {
+          enTimer = null;
+          playEnglishBroadcast();
+        }, delayEnMs);
+      } else {
+        finishBroadcastCycle();
+        if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+          setStatus('待機中 (OFF)');
+        }
+      }
+    };
+
+    if (jpBuf) {
+      if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+        setStatus(`戸閉放送 待機中 (${(delayJpMs / 1000).toFixed(1)}秒)...`);
+      }
+      jpTimer = setTimeout(() => {
+        jpTimer = null;
+        if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+          setStatus('戸閉放送 再生中（日本語）');
+        }
+        playBufferOnce(jpBuf, () => {
+          startEnAfterDelay();
+        });
+      }, delayJpMs);
+    } else {
+      if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+        setStatus(`英語放送 待機中 (${(delayJpMs / 1000).toFixed(1)}秒)...`);
+      }
+      jpTimer = setTimeout(() => {
+        jpTimer = null;
+        playEnglishBroadcast();
+      }, delayJpMs);
+    }
+  }
+
+  // 戸閉放送が進行中のときに再トリガーされた場合の制御
+  function triggerCloseBroadcastAfterDelay() {
+    const isAlreadyActive = broadcastCycleActive || broadcastPlaying || Boolean(broadcastSource);
+
+    if (isAlreadyActive) {
+      if (getCloseOverlapMode() === 'cutAfter') {
+        const cutSec = getCutAfterSec();
+        const cutMs = Math.round(cutSec * 1000);
+        clearOverlapCutTimer();
+
+        if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+          setStatus(`戸閉放送 重複検知：${cutSec.toFixed(1)}秒後に打ち切って再鳴動...`);
+        }
+
+        overlapCutTimer = setTimeout(() => {
+          overlapCutTimer = null;
+          stopBroadcastNode();
+          startNewBroadcastSequence();
+        }, cutMs);
+        return;
+      }
+
+      // 先着優先モード
+      if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+        setStatus('戸閉放送 再生中（先着優先・重複スキップ）');
+      }
+      return;
+    }
+
+    startNewBroadcastSequence();
+  }
+
+  function handleSwitchOff() {
+    updateSwitchVisual(false, true);
+
+    if (!isSwitchOn) {
+      return;
+    }
+
+    isSwitchOn = false;
+
+    const mode = getPlayMode();
+    const buf = getSlotBuffer('melody');
+
+    // 立川式：OFFしたタイミングで戸閉放送を開始しつつ、再生中のコーラスは完奏させる
+    if (mode === 'tachikawa' && buf) {
+      if (isInGapWait) {
+        clearGapTimer();
+        currentLap = 0;
+        stopTelemetryLoop();
+        updateMelodyTelemetry();
+        triggerCloseBroadcastAfterDelay();
+        return;
+      }
+      if (melodyPlaying) {
+        tachikawaFinishOnly = true;
+        updateMelodyTelemetry();
+        triggerCloseBroadcastAfterDelay();
+        return;
+      }
+    }
+
+    stopMelodyNode();
+    triggerCloseBroadcastAfterDelay();
+  }
+
+  function playBufferOnce(buf, onFinished) {
+    const ctx = ensureAudioContext();
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = false;
+    src.connect(ctx.destination);
+    broadcastPlaying = true;
+    src.onended = () => {
+      if (broadcastSource === src) {
+        broadcastSource = null;
+        broadcastPlaying = false;
+      }
+      if (onFinished) onFinished();
+    };
+    broadcastSource = src;
+    src.start(0);
+  }
+
+  function playEnglishBroadcast() {
+    const enBuf = getSlotBuffer('closeEn');
+    if (!enBuf) {
+      finishBroadcastCycle();
+      if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+        setStatus('待機中 (OFF)');
+      }
+      return;
+    }
+    if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+      setStatus('戸閉放送 再生中（英語付帯）');
+    }
+    playBufferOnce(enBuf, () => {
+      finishBroadcastCycle();
+      if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
+        setStatus('待機中 (OFF)');
+      }
+    });
+  }
+
+  // ==========================================
+  // 操作バインド
+  // ==========================================
+  btnOn.addEventListener('click', () => {
+    ensureAudioContext();
+    handleSwitchOn({ forceRestart: true });
+  });
+
+  btnOff.addEventListener('click', () => {
+    ensureAudioContext();
+    handleSwitchOff();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (document.activeElement && ['INPUT', 'BUTTON', 'SELECT'].includes(document.activeElement.tagName)) {
+        if (document.activeElement !== btnOn && document.activeElement !== btnOff) return;
+      }
+      e.preventDefault();
+      ensureAudioContext();
+      handleSwitchOn({ forceRestart: false });
+    } else if (e.code === 'Escape') {
+      e.preventDefault();
+      ensureAudioContext();
+      handleSwitchOff();
+    }
+  });
+
+  // ==========================================
+  // Web Serial API（COM5）
+  // ==========================================
+  let serialPort = null;
+  let isPolling = false;
+
+  async function openAndStartPort(port, labelText = 'COM5') {
+    ensureAudioContext();
+    await port.open({ baudRate: 9600 });
+    await port.setSignals({
+      dataTerminalReady: true,
+      requestToSend: false
+    });
+
+    serialPort = port;
+    btnSelectPort.textContent = '切断';
+    btnSelectPort.classList.add('connected');
+    btnAutoCom5.textContent = `${labelText} 接続中`;
+    serialStatus.textContent = `接続完了：${labelText}（6番ピン DSR 監視中）`;
+    serialStatus.classList.add('ok');
+
+    isPolling = true;
+    pollSerialSignals(labelText);
+  }
+
+  btnAutoCom5.addEventListener('click', async () => {
+    if (!('serial' in navigator)) {
+      alert('Web Serial API非対応です。WindowsのGoogle ChromeまたはMicrosoft Edgeをご利用ください。');
+      return;
+    }
+
+    if (serialPort) {
+      await disconnectSerial();
+      return;
+    }
+
+    try {
+      const ports = await navigator.serial.getPorts();
+      if (ports.length === 0) {
+        alert('まだCOM5の接続許可がありません。「ポートを選択して接続」からCOM5を1回選んで許可してください。');
+        return;
+      }
+      await openAndStartPort(ports[0], 'COM5');
+    } catch (err) {
+      console.error('COM5自動接続エラー:', err);
+      alert('COM5を開けませんでした。「どこでも発車ベル」など他アプリがCOM5を使用していないか確認してください。');
+    }
+  });
+
+  btnSelectPort.addEventListener('click', async () => {
+    if (!('serial' in navigator)) {
+      alert('Web Serial API非対応です。WindowsのGoogle ChromeまたはMicrosoft Edgeをご利用ください。');
+      return;
+    }
+
+    if (serialPort) {
+      await disconnectSerial();
+      return;
+    }
+
+    try {
+      const port = await navigator.serial.requestPort();
+      await openAndStartPort(port, 'COM5');
+    } catch (err) {
+      if (err.name !== 'NotFoundError') {
+        console.error('シリアル接続エラー:', err);
+        alert('COM5を開けませんでした。「どこでも発車ベル」など他アプリがCOM5を使用していないか確認してください。');
+      }
+    }
+  });
+
+  async function disconnectSerial() {
+    isPolling = false;
+    if (serialPort) {
+      try {
+        await serialPort.setSignals({ dataTerminalReady: false, requestToSend: false });
+        await serialPort.close();
+      } catch (e) {
+        console.warn(e);
+      }
+      serialPort = null;
+    }
+    btnSelectPort.textContent = 'ポートを選択して接続';
+    btnSelectPort.classList.remove('connected');
+    btnAutoCom5.textContent = 'COM5 へ接続';
+    serialStatus.textContent = '未接続（画面クリック・キー操作有効）';
+    serialStatus.classList.remove('ok');
+  }
+
+  async function pollSerialSignals(labelText) {
+    let lastDsrState = null;
+
+    while (isPolling && serialPort) {
+      try {
+        const signals = await serialPort.getSignals();
+        const currentDsr = Boolean(signals.dataSetReady);
+
+        if (currentDsr !== lastDsrState) {
+          lastDsrState = currentDsr;
+          if (currentDsr) {
+            handleSwitchOn({ forceRestart: false });
+          } else {
+            handleSwitchOff();
+          }
+        }
+      } catch (err) {
+        console.error(`${labelText} 信号読み取りエラー:`, err);
+        await disconnectSerial();
+        break;
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  }
+
+  window.addEventListener('beforeunload', () => {
+    if (serialPort) {
+      isPolling = false;
+      serialPort.close().catch(() => {});
+    }
+  });
+})();
+</script>
+</body>
+</html>
