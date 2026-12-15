@@ -629,7 +629,7 @@
   .slider-val {
     font-family: monospace;
     font-size: 0.95rem;
-    min-width: 56px;
+    min-width: 64px;
     text-align: right;
     color: #fff;
   }
@@ -756,6 +756,14 @@
         </div>
 
         <div class="control-row">
+          <label for="melodyVol">発車メロディ音量</label>
+          <div class="slider-row">
+            <input type="range" id="melodyVol" min="0" max="150" step="1" value="100">
+            <span id="melodyVolVal" class="slider-val">100%</span>
+          </div>
+        </div>
+
+        <div class="control-row">
           <div class="melody-telemetry">
             <div class="telemetry-box">
               <span class="telemetry-label">再生秒数（累計 / 1周）</span>
@@ -805,6 +813,14 @@
           <div class="file-row">
             <input type="file" id="fileCloseJp" accept="audio/*" multiple>
             <button type="button" id="clearCloseJp" class="btn-clear-audio">選択解除</button>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <label for="broadcastJpVol">戸閉日本語音量</label>
+          <div class="slider-row">
+            <input type="range" id="broadcastJpVol" min="0" max="150" step="1" value="100">
+            <span id="broadcastJpVolVal" class="slider-val">100%</span>
           </div>
         </div>
 
@@ -859,6 +875,13 @@
               </div>
             </div>
             <div class="control-row">
+              <label for="broadcastEnVol">戸閉英語音量</label>
+              <div class="slider-row">
+                <input type="range" id="broadcastEnVol" min="0" max="150" step="1" value="100">
+                <span id="broadcastEnVolVal" class="slider-val">100%</span>
+              </div>
+            </div>
+            <div class="control-row">
               <label for="delayEn">日本語終了から英語放送までの間隔</label>
               <div class="slider-row">
                 <input type="range" id="delayEn" min="0" max="2.0" step="0.1" value="0.2">
@@ -908,6 +931,13 @@
   const clearCloseJp = document.getElementById('clearCloseJp');
   const clearCloseEn = document.getElementById('clearCloseEn');
 
+  const melodyVolSlider = document.getElementById('melodyVol');
+  const melodyVolVal = document.getElementById('melodyVolVal');
+  const broadcastJpVolSlider = document.getElementById('broadcastJpVol');
+  const broadcastJpVolVal = document.getElementById('broadcastJpVolVal');
+  const broadcastEnVolSlider = document.getElementById('broadcastEnVol');
+  const broadcastEnVolVal = document.getElementById('broadcastEnVolVal');
+
   const melodyTimeText = document.getElementById('melodyTimeText');
   const melodyLapText = document.getElementById('melodyLapText');
 
@@ -931,20 +961,148 @@
   }
 
   // ==========================================
-  // Web Audio API エンジン
+  // Web Audio API エンジン＆個別音量（GainNode）
   // ==========================================
+  const VOLUME_STORAGE_KEY = 'hasshaBellVolumes_v2';
   let audioCtx = null;
+  let melodyGainNode = null;
+  let broadcastJpGainNode = null;
+  let broadcastEnGainNode = null;
+
+  function clampVolPct(val) {
+    return Math.max(0, Math.min(150, parseInt(val, 10) || 0));
+  }
+
+  function getMelodyGainValue() {
+    return clampVolPct(melodyVolSlider.value) / 100;
+  }
+
+  function getBroadcastJpGainValue() {
+    return clampVolPct(broadcastJpVolSlider.value) / 100;
+  }
+
+  function getBroadcastEnGainValue() {
+    return clampVolPct(broadcastEnVolSlider.value) / 100;
+  }
+
+  function saveVolumes() {
+    try {
+      localStorage.setItem(VOLUME_STORAGE_KEY, JSON.stringify({
+        melody: clampVolPct(melodyVolSlider.value),
+        broadcastJp: clampVolPct(broadcastJpVolSlider.value),
+        broadcastEn: clampVolPct(broadcastEnVolSlider.value)
+      }));
+    } catch (e) {}
+  }
+
+  function loadSavedVolumes() {
+    try {
+      const raw = localStorage.getItem(VOLUME_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.melody === 'number') {
+          const m = clampVolPct(parsed.melody);
+          melodyVolSlider.value = String(m);
+          melodyVolVal.textContent = `${m}%`;
+        }
+        if (typeof parsed.broadcastJp === 'number') {
+          const jp = clampVolPct(parsed.broadcastJp);
+          broadcastJpVolSlider.value = String(jp);
+          broadcastJpVolVal.textContent = `${jp}%`;
+        } else if (typeof parsed.broadcast === 'number') {
+          const jp = clampVolPct(parsed.broadcast);
+          broadcastJpVolSlider.value = String(jp);
+          broadcastJpVolVal.textContent = `${jp}%`;
+        }
+        if (typeof parsed.broadcastEn === 'number') {
+          const en = clampVolPct(parsed.broadcastEn);
+          broadcastEnVolSlider.value = String(en);
+          broadcastEnVolVal.textContent = `${en}%`;
+        } else if (typeof parsed.broadcast === 'number') {
+          const en = clampVolPct(parsed.broadcast);
+          broadcastEnVolSlider.value = String(en);
+          broadcastEnVolVal.textContent = `${en}%`;
+        }
+      }
+    } catch (e) {}
+  }
+
+  function setNodeGain(node, value, immediate) {
+    if (!node || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    if (immediate) {
+      node.gain.setValueAtTime(value, now);
+    } else {
+      node.gain.setTargetAtTime(value, now, 0.015);
+    }
+  }
+
+  function applyGainValues(immediate = false) {
+    if (!audioCtx) return;
+    setNodeGain(melodyGainNode, getMelodyGainValue(), immediate);
+    setNodeGain(broadcastJpGainNode, getBroadcastJpGainValue(), immediate);
+    setNodeGain(broadcastEnGainNode, getBroadcastEnGainValue(), immediate);
+  }
 
   function ensureAudioContext() {
     if (!audioCtx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       audioCtx = new Ctx();
+
+      melodyGainNode = audioCtx.createGain();
+      melodyGainNode.gain.setValueAtTime(getMelodyGainValue(), audioCtx.currentTime);
+      melodyGainNode.connect(audioCtx.destination);
+
+      broadcastJpGainNode = audioCtx.createGain();
+      broadcastJpGainNode.gain.setValueAtTime(getBroadcastJpGainValue(), audioCtx.currentTime);
+      broadcastJpGainNode.connect(audioCtx.destination);
+
+      broadcastEnGainNode = audioCtx.createGain();
+      broadcastEnGainNode.gain.setValueAtTime(getBroadcastEnGainValue(), audioCtx.currentTime);
+      broadcastEnGainNode.connect(audioCtx.destination);
     }
     if (audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
     }
+    applyGainValues(true);
     return audioCtx;
   }
+
+  function getMelodyOutputNode() {
+    const ctx = ensureAudioContext();
+    return melodyGainNode || ctx.destination;
+  }
+
+  function getBroadcastOutputNode(channel = 'jp') {
+    const ctx = ensureAudioContext();
+    if (channel === 'en') {
+      return broadcastEnGainNode || ctx.destination;
+    }
+    return broadcastJpGainNode || ctx.destination;
+  }
+
+  loadSavedVolumes();
+
+  melodyVolSlider.addEventListener('input', () => {
+    const pct = clampVolPct(melodyVolSlider.value);
+    melodyVolVal.textContent = `${pct}%`;
+    saveVolumes();
+    applyGainValues(false);
+  });
+
+  broadcastJpVolSlider.addEventListener('input', () => {
+    const pct = clampVolPct(broadcastJpVolSlider.value);
+    broadcastJpVolVal.textContent = `${pct}%`;
+    saveVolumes();
+    applyGainValues(false);
+  });
+
+  broadcastEnVolSlider.addEventListener('input', () => {
+    const pct = clampVolPct(broadcastEnVolSlider.value);
+    broadcastEnVolVal.textContent = `${pct}%`;
+    saveVolumes();
+    applyGainValues(false);
+  });
 
   btnTestBeep.addEventListener('click', () => {
     const ctx = ensureAudioContext();
@@ -1531,7 +1689,7 @@
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = false;
-    src.connect(ctx.destination);
+    src.connect(getMelodyOutputNode());
 
     currentLap = chorusIndex;
     if (chorusIndex === 1) {
@@ -1610,7 +1768,7 @@
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = (gap <= 0);
-    src.connect(ctx.destination);
+    src.connect(getMelodyOutputNode());
 
     currentLap = lapNumber;
     if (lapNumber === 1) {
@@ -1736,7 +1894,7 @@
         }
         playBufferOnce(jpBuf, () => {
           startEnAfterDelay();
-        });
+        }, 'jp');
       }, delayJpMs);
     } else {
       if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
@@ -1815,12 +1973,12 @@
     triggerCloseBroadcastAfterDelay();
   }
 
-  function playBufferOnce(buf, onFinished) {
+  function playBufferOnce(buf, onFinished, channel = 'jp') {
     const ctx = ensureAudioContext();
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = false;
-    src.connect(ctx.destination);
+    src.connect(getBroadcastOutputNode(channel));
     broadcastPlaying = true;
     src.onended = () => {
       if (broadcastSource === src) {
@@ -1850,7 +2008,7 @@
       if (!isSwitchOn && !melodyPlaying && !isInGapWait) {
         setStatus('待機中 (OFF)');
       }
-    });
+    }, 'en');
   }
 
   // ==========================================
