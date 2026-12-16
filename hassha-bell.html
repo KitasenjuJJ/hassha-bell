@@ -56,6 +56,9 @@
     flex-direction: column;
     align-items: center;
     gap: 14px;
+    width: 250px;
+    max-width: 100%;
+    flex-shrink: 0;
   }
 
   .bsw-assembly {
@@ -332,15 +335,18 @@
   }
 
   .status-badge {
-    font-size: 0.85rem;
+    font-size: 0.82rem;
+    line-height: 1.4;
     padding: 7px 14px;
-    border-radius: 20px;
+    border-radius: 16px;
     background: #131619;
     border: 1px solid #3c434c;
     color: var(--text-sub);
     text-align: center;
-    min-width: 240px;
+    width: 100%;
+    max-width: 100%;
     margin-top: 6px;
+    overflow-wrap: anywhere;
   }
   .status-badge.error {
     color: #fca5a5;
