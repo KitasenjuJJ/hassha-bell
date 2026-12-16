@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BSW215B3 発車ベルスイッチ シミュレーター (COM5)</title>
+<title>BSW215B3 発車ベルスイッチ シミュレーター</title>
 <style>
   :root {
     --bg-color: #1c2024;
@@ -667,7 +667,7 @@
 </head>
 <body>
 
-  <h1>BSW215B3 発車ベルスイッチ コントローラー（USB / COM5）</h1>
+  <h1 id="pageTitle">BSW215B3 発車ベルスイッチ コントローラー（USBシリアル）</h1>
 
   <div class="main-container">
     <!-- 左側：BSW215B3 筐体 -->
@@ -719,21 +719,24 @@
 
     <!-- 右側：設定パネル -->
     <div class="settings-panel">
-      <!-- 1. 実物スイッチ接続 (COM5) -->
+      <!-- 1. 実物スイッチ接続 (USBシリアル) -->
       <div class="section">
         <div class="section-title">
-          <span>1. USBシリアル接続（COM5）</span>
-          <button type="button" id="btnTestBeep" class="btn-test-beep">🔊 音声出力テスト</button>
+          <span id="serialSectionTitle">1. USBシリアル接続（COMポート）</span>
+          <div style="display:flex; gap:6px;">
+            <button type="button" id="btnRenamePort" class="btn-test-beep">✏️ COM番号を設定</button>
+            <button type="button" id="btnTestBeep" class="btn-test-beep">🔊 音声出力テスト</button>
+          </div>
         </div>
         <div class="serial-bar">
-          <button type="button" id="btnAutoCom5" class="btn-connect secondary">COM5 へ接続</button>
+          <button type="button" id="btnAutoCom5" class="btn-connect secondary">前回ポートへ接続</button>
           <button type="button" id="btnSelectPort" class="btn-connect">ポートを選択して接続</button>
         </div>
         <div style="margin-top: 8px;">
           <span id="serialStatus" class="serial-status">未接続（画面クリック・キー操作有効）</span>
         </div>
         <div class="hint" style="margin-top:6px;">
-          ※「どこでも発車ベル」などCOM5を使う他アプリは終了してください。<br>
+          ※「どこでも発車ベル」などシリアルポートを使う他アプリは終了してください。<br>
           ※ 4番ピン(DTR)=High / 7番ピン(RTS)=Low / 6番ピン(DSR)=入力で監視します。
         </div>
       </div>
@@ -919,6 +922,9 @@
   const btnOff = document.getElementById('btnOff');
   const stateDisplay = document.getElementById('stateDisplay');
   const btnTestBeep = document.getElementById('btnTestBeep');
+  const btnRenamePort = document.getElementById('btnRenamePort');
+  const serialSectionTitle = document.getElementById('serialSectionTitle');
+  const pageTitle = document.getElementById('pageTitle');
 
   const btnAutoCom5 = document.getElementById('btnAutoCom5');
   const btnSelectPort = document.getElementById('btnSelectPort');
@@ -974,6 +980,58 @@
   // 各種設定の永続化（localStorage）
   // ==========================================
   const SETTINGS_STORAGE_KEY = 'hasshaBellSettings_v1';
+  const PORT_LABELS_STORAGE_KEY = 'hasshaBellPortLabels_v1';
+
+  function getPortDeviceKey(port) {
+    try {
+      const info = port && typeof port.getInfo === 'function' ? port.getInfo() : {};
+      if (info.usbVendorId !== undefined || info.usbProductId !== undefined) {
+        const vid = (info.usbVendorId || 0).toString(16).padStart(4, '0').toUpperCase();
+        const pid = (info.usbProductId || 0).toString(16).padStart(4, '0').toUpperCase();
+        return `usb_${vid}_${pid}`;
+      }
+    } catch (e) {}
+    return 'serial_default';
+  }
+
+  function loadPortLabelsMap() {
+    try {
+      const raw = localStorage.getItem(PORT_LABELS_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function savePortLabel(port, label) {
+    try {
+      const map = loadPortLabelsMap();
+      const key = getPortDeviceKey(port);
+      const clean = (label || '').trim();
+      if (clean) {
+        map[key] = clean;
+      } else {
+        delete map[key];
+      }
+      localStorage.setItem(PORT_LABELS_STORAGE_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }
+
+  function getPortDisplayLabel(port) {
+    const map = loadPortLabelsMap();
+    const key = getPortDeviceKey(port);
+    if (map[key]) return map[key];
+    if (map['serial_default']) return map['serial_default'];
+    try {
+      const info = port && typeof port.getInfo === 'function' ? port.getInfo() : {};
+      if (info.usbVendorId !== undefined || info.usbProductId !== undefined) {
+        const vid = (info.usbVendorId || 0).toString(16).padStart(4, '0').toUpperCase();
+        const pid = (info.usbProductId || 0).toString(16).padStart(4, '0').toUpperCase();
+        return `USBポート (${vid}:${pid})`;
+      }
+    } catch (e) {}
+    return 'COMポート';
+  }
 
   function clampNum(val, min, max, fallback) {
     const n = parseFloat(val);
@@ -1561,7 +1619,6 @@
   let gapTimer = null;
   let telemetryTimer = null;
 
-  // 戸閉放送の状態管理（先着優先 / n.n秒後打ち切り再鳴動）
   let broadcastSource = null;
   let broadcastPlaying = false;
   let broadcastCycleActive = false;
@@ -2187,12 +2244,71 @@
   });
 
   // ==========================================
-  // Web Serial API（COM5）
+  // Web Serial API（任意COMポート対応・表示名記憶）
   // ==========================================
   let serialPort = null;
+  let activePortLabel = 'COMポート';
   let isPolling = false;
 
-  async function openAndStartPort(port, labelText = 'COM5') {
+  function applyPortLabelToUI(label, connected = false) {
+    const clean = (label || 'COMポート').trim() || 'COMポート';
+    activePortLabel = clean;
+    serialSectionTitle.textContent = `1. USBシリアル接続（${clean}）`;
+    document.title = `BSW215B3 発車ベルスイッチ シミュレーター (${clean})`;
+    if (connected) {
+      btnAutoCom5.textContent = `${clean} 接続中`;
+      serialStatus.textContent = `接続完了：${clean}（6番ピン DSR 監視中）`;
+      serialStatus.classList.add('ok');
+    } else {
+      btnAutoCom5.textContent = `${clean} へ接続`;
+      serialStatus.textContent = '未接続（画面クリック・キー操作有効）';
+      serialStatus.classList.remove('ok');
+    }
+  }
+
+  (async function initPortLabelFromSavedPorts() {
+    let initialLabel = 'COMポート';
+    try {
+      if ('serial' in navigator && typeof navigator.serial.getPorts === 'function') {
+        const ports = await navigator.serial.getPorts();
+        if (ports.length > 0) {
+          initialLabel = getPortDisplayLabel(ports[0]);
+        }
+      }
+    } catch (e) {}
+    applyPortLabelToUI(initialLabel, false);
+  })();
+
+  btnRenamePort.addEventListener('click', async () => {
+    let targetPort = serialPort;
+    if (!targetPort && 'serial' in navigator && typeof navigator.serial.getPorts === 'function') {
+      try {
+        const ports = await navigator.serial.getPorts();
+        if (ports.length > 0) targetPort = ports[0];
+      } catch (e) {}
+    }
+
+    const currentLabel = targetPort ? getPortDisplayLabel(targetPort) : activePortLabel;
+    const input = window.prompt(
+      'このポートの画面表示名（例: COM3、COM4、スイッチ1）を入力してください：',
+      currentLabel
+    );
+    if (input === null) return;
+
+    const nextLabel = input.trim() || 'COMポート';
+    if (targetPort) {
+      savePortLabel(targetPort, nextLabel);
+    } else {
+      try {
+        const map = loadPortLabelsMap();
+        map['serial_default'] = nextLabel;
+        localStorage.setItem(PORT_LABELS_STORAGE_KEY, JSON.stringify(map));
+      } catch (e) {}
+    }
+    applyPortLabelToUI(nextLabel, Boolean(serialPort));
+  });
+
+  async function openAndStartPort(port) {
     ensureAudioContext();
     await port.open({ baudRate: 9600 });
     await port.setSignals({
@@ -2201,11 +2317,10 @@
     });
 
     serialPort = port;
+    const labelText = getPortDisplayLabel(port);
     btnSelectPort.textContent = '切断';
     btnSelectPort.classList.add('connected');
-    btnAutoCom5.textContent = `${labelText} 接続中`;
-    serialStatus.textContent = `接続完了：${labelText}（6番ピン DSR 監視中）`;
-    serialStatus.classList.add('ok');
+    applyPortLabelToUI(labelText, true);
 
     isPolling = true;
     pollSerialSignals(labelText);
@@ -2225,13 +2340,13 @@
     try {
       const ports = await navigator.serial.getPorts();
       if (ports.length === 0) {
-        alert('まだCOM5の接続許可がありません。「ポートを選択して接続」からCOM5を1回選んで許可してください。');
+        alert('まだ接続許可がありません。「ポートを選択して接続」から対象のCOMポートを1回選んで許可してください。');
         return;
       }
-      await openAndStartPort(ports[0], 'COM5');
+      await openAndStartPort(ports[0]);
     } catch (err) {
-      console.error('COM5自動接続エラー:', err);
-      alert('COM5を開けませんでした。「どこでも発車ベル」など他アプリがCOM5を使用していないか確認してください。');
+      console.error('シリアル自動接続エラー:', err);
+      alert('COMポートを開けませんでした。「どこでも発車ベル」など他アプリがポートを使用していないか確認してください。');
     }
   });
 
@@ -2248,16 +2363,17 @@
 
     try {
       const port = await navigator.serial.requestPort();
-      await openAndStartPort(port, 'COM5');
+      await openAndStartPort(port);
     } catch (err) {
       if (err.name !== 'NotFoundError') {
         console.error('シリアル接続エラー:', err);
-        alert('COM5を開けませんでした。「どこでも発車ベル」など他アプリがCOM5を使用していないか確認してください。');
+        alert('COMポートを開けませんでした。「どこでも発車ベル」など他アプリがポートを使用していないか確認してください。');
       }
     }
   });
 
   async function disconnectSerial() {
+    const labelText = serialPort ? getPortDisplayLabel(serialPort) : activePortLabel;
     isPolling = false;
     if (serialPort) {
       try {
@@ -2270,9 +2386,7 @@
     }
     btnSelectPort.textContent = 'ポートを選択して接続';
     btnSelectPort.classList.remove('connected');
-    btnAutoCom5.textContent = 'COM5 へ接続';
-    serialStatus.textContent = '未接続（画面クリック・キー操作有効）';
-    serialStatus.classList.remove('ok');
+    applyPortLabelToUI(labelText, false);
   }
 
   async function pollSerialSignals(labelText) {
