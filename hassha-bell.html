@@ -474,14 +474,22 @@
   }
 
   input[type="file"] {
-    background: #1c2024;
-    border: 1px solid #454d57;
-    padding: 6px;
+    display: none;
+  }
+
+  .btn-add-audio {
+    background: #2563eb;
+    color: #ffffff;
+    border: 1px solid #3b82f6;
     border-radius: 6px;
-    color: var(--text-main);
-    font-size: 0.8rem;
-    flex: 1;
-    min-width: 0;
+    padding: 7px 14px;
+    font-size: 0.82rem;
+    font-weight: bold;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-add-audio:hover {
+    background: #1d4ed8;
   }
 
   .btn-clear-audio {
@@ -489,7 +497,7 @@
     color: #e2e8f0;
     border: 1px solid #555e6a;
     border-radius: 6px;
-    padding: 6px 10px;
+    padding: 7px 10px;
     font-size: 0.78rem;
     cursor: pointer;
     white-space: nowrap;
@@ -751,9 +759,10 @@
           </select>
         </div>
         <div class="control-row">
-          <label for="fileMelody">メロディ音源を追加（複数可・自動保存）</label>
+          <label>メロディ音源を追加（複数可・自動保存）</label>
           <div class="file-row">
             <input type="file" id="fileMelody" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" multiple>
+            <button type="button" id="addMelody" class="btn-add-audio">＋ 音源ファイルを追加</button>
             <button type="button" id="clearMelody" class="btn-clear-audio">選択解除</button>
           </div>
         </div>
@@ -820,9 +829,10 @@
           </select>
         </div>
         <div class="control-row">
-          <label for="fileCloseJp">戸閉日本語 音源を追加（複数可・自動保存）</label>
+          <label>戸閉日本語 音源を追加（複数可・自動保存）</label>
           <div class="file-row">
             <input type="file" id="fileCloseJp" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" multiple>
+            <button type="button" id="addCloseJp" class="btn-add-audio">＋ 音源ファイルを追加</button>
             <button type="button" id="clearCloseJp" class="btn-clear-audio">選択解除</button>
           </div>
         </div>
@@ -879,9 +889,10 @@
               </select>
             </div>
             <div class="control-row">
-              <label for="fileCloseEn">戸閉英語 音源を追加（複数可・自動保存）</label>
+              <label>戸閉英語 音源を追加（複数可・自動保存）</label>
               <div class="file-row">
                 <input type="file" id="fileCloseEn" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" multiple>
+                <button type="button" id="addCloseEn" class="btn-add-audio">＋ 音源ファイルを追加</button>
                 <button type="button" id="clearCloseEn" class="btn-clear-audio">選択解除</button>
               </div>
             </div>
@@ -940,6 +951,10 @@
   const fileMelody = document.getElementById('fileMelody');
   const fileCloseJp = document.getElementById('fileCloseJp');
   const fileCloseEn = document.getElementById('fileCloseEn');
+
+  const addMelody = document.getElementById('addMelody');
+  const addCloseJp = document.getElementById('addCloseJp');
+  const addCloseEn = document.getElementById('addCloseEn');
 
   const clearMelody = document.getElementById('clearMelody');
   const clearCloseJp = document.getElementById('clearCloseJp');
@@ -1541,7 +1556,11 @@
   bindSlotSelect('closeJp', selectCloseJp);
   bindSlotSelect('closeEn', selectCloseEn);
 
-  function bindSlotFileAndClear(slot, fileInput, clearBtn) {
+  function bindSlotFileAndClear(slot, fileInput, addBtn, clearBtn) {
+    addBtn.addEventListener('click', () => {
+      fileInput.click();
+    });
+
     fileInput.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
       if (files.length === 0) return;
@@ -1576,9 +1595,9 @@
     });
   }
 
-  bindSlotFileAndClear('melody', fileMelody, clearMelody);
-  bindSlotFileAndClear('closeJp', fileCloseJp, clearCloseJp);
-  bindSlotFileAndClear('closeEn', fileCloseEn, clearCloseEn);
+  bindSlotFileAndClear('melody', fileMelody, addMelody, clearMelody);
+  bindSlotFileAndClear('closeJp', fileCloseJp, addCloseJp, clearCloseJp);
+  bindSlotFileAndClear('closeEn', fileCloseEn, addCloseEn, clearCloseEn);
 
   (async function restoreLibraryAndSelection() {
     loadSavedSelectedIds();
@@ -2219,7 +2238,7 @@
   // ==========================================
   btnOn.addEventListener('click', () => {
     ensureAudioContext();
-    handleSwitchOn({ forceRestart: true });
+    handleSwitchOn({ forceRestart: false });
   });
 
   btnOff.addEventListener('click', () => {
