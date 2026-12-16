@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BSW215B3 発車ベルスイッチ シミュレーター </title>
+<title>BSW215B3 発車ベルスイッチ シミュレーター (COM5)</title>
 <style>
   :root {
     --bg-color: #1c2024;
@@ -1963,14 +1963,18 @@
     }
 
     if (getPlayMode() === 'tachikawa') {
-      if (tachikawaFinishOnly && (melodyPlaying || isInGapWait)) {
+      if (hasMelodyActive()) {
         tachikawaFinishOnly = false;
         syncMelodyDucking(0.015);
         updateMelodyTelemetry();
+        const lapNum = Math.max(1, currentLap);
+        const gap = getGapSec();
         if (isInGapWait) {
-          setStatus(`立川式 曲間 待機中 → ${Math.max(1, currentLap) + 1}.0コーラス目へ`);
+          setStatus(`立川式 曲間 待機中 (${gap.toFixed(1)}秒) → ${lapNum + 1}.0コーラス目へ`);
+        } else if (gap > 0) {
+          setStatus(`鳴動中（立川式・${lapNum}.0コーラス目 / 曲間${gap.toFixed(1)}s）`);
         } else {
-          setStatus(`鳴動中（立川式・${Math.max(1, currentLap)}.0コーラス目）`);
+          setStatus(`鳴動中（立川式・${lapNum}.0コーラス目）`);
         }
         return;
       }
