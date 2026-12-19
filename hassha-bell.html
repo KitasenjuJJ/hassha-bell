@@ -823,6 +823,22 @@
             <span id="gapSecVal" class="slider-val">0.0 秒</span>
           </div>
         </div>
+
+        <div class="control-row">
+          <label for="onDelaySec">ON押下からメロディ鳴動開始までの遅延（ラグ）</label>
+          <div class="slider-row">
+            <input type="range" id="onDelaySec" min="0" max="3.0" step="0.1" value="0.0">
+            <span id="onDelaySecVal" class="slider-val">0.0 秒</span>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <label for="offDelaySec">OFF押下からメロディ停止までの遅延（ラグ）</label>
+          <div class="slider-row">
+            <input type="range" id="offDelaySec" min="0" max="3.0" step="0.1" value="0.0">
+            <span id="offDelaySecVal" class="slider-val">0.0 秒</span>
+          </div>
+        </div>
       </div>
 
       <!-- 3. 戸閉放送設定 -->
@@ -982,6 +998,11 @@
   const gapSecVal = document.getElementById('gapSecVal');
   const loopGapRow = document.getElementById('loopGapRow');
 
+  const onDelaySecSlider = document.getElementById('onDelaySec');
+  const onDelaySecVal = document.getElementById('onDelaySecVal');
+  const offDelaySecSlider = document.getElementById('offDelaySec');
+  const offDelaySecVal = document.getElementById('offDelaySecVal');
+
   const delayJpSlider = document.getElementById('delayJp');
   const delayJpVal = document.getElementById('delayJpVal');
   const cutAfterSecSlider = document.getElementById('cutAfterSec');
@@ -1085,6 +1106,8 @@
         broadcastEnVol: clampInt(broadcastEnVolSlider.value, 0, 150, 100),
         playMode: getPlayMode(),
         gapSec: clampNum(gapSecSlider.value, 0, 5.0, 0.0),
+        onDelaySec: clampNum(onDelaySecSlider.value, 0, 3.0, 0.0),
+        offDelaySec: clampNum(offDelaySecSlider.value, 0, 3.0, 0.0),
         delayJp: clampNum(delayJpSlider.value, 0, 3.0, 0.3),
         closeOverlapMode: getCloseOverlapMode(),
         cutAfterSec: clampNum(cutAfterSecSlider.value, 0, 5.0, 1.0),
@@ -1117,6 +1140,14 @@
     gapSecVal.textContent = `${gap.toFixed(1)} 秒`;
     loopGapRow.style.opacity = '1';
     gapSecSlider.disabled = false;
+
+    const onDelay = clampNum(onDelaySecSlider.value, 0, 3.0, 0.0);
+    onDelaySecSlider.value = String(onDelay);
+    onDelaySecVal.textContent = `${onDelay.toFixed(1)} 秒`;
+
+    const offDelay = clampNum(offDelaySecSlider.value, 0, 3.0, 0.0);
+    offDelaySecSlider.value = String(offDelay);
+    offDelaySecVal.textContent = `${offDelay.toFixed(1)} 秒`;
 
     const dJp = clampNum(delayJpSlider.value, 0, 3.0, 0.3);
     delayJpSlider.value = String(dJp);
@@ -1157,6 +1188,8 @@
         }
 
         if (s.gapSec !== undefined) gapSecSlider.value = String(clampNum(s.gapSec, 0, 5.0, 0.0));
+        if (s.onDelaySec !== undefined) onDelaySecSlider.value = String(clampNum(s.onDelaySec, 0, 3.0, 0.0));
+        if (s.offDelaySec !== undefined) offDelaySecSlider.value = String(clampNum(s.offDelaySec, 0, 3.0, 0.0));
         if (s.delayJp !== undefined) delayJpSlider.value = String(clampNum(s.delayJp, 0, 3.0, 0.3));
 
         if (s.closeOverlapMode === 'cutAfter' || s.closeOverlapMode === 'priority') {
@@ -1633,7 +1666,7 @@
   })();
 
   // ==========================================
-  // 再生制御・累計秒数・曲間・立川式・戸閉放送・ダッキング
+  // 再生制御・累計秒数・曲間・ON/OFF遅延・立川式・戸閉放送・ダッキング
   // ==========================================
   let melodySource = null;
   let melodyStartTime = 0;
@@ -1643,6 +1676,9 @@
   let tachikawaFinishOnly = false;
   let gapTimer = null;
   let telemetryTimer = null;
+
+  let onDelayTimer = null;
+  let offDelayTimer = null;
 
   let broadcastSource = null;
   let broadcastPlaying = false;
@@ -1677,8 +1713,30 @@
     return clampNum(gapSecSlider.value, 0, 5.0, 0.0);
   }
 
+  function getOnDelaySec() {
+    return clampNum(onDelaySecSlider.value, 0, 3.0, 0.0);
+  }
+
+  function getOffDelaySec() {
+    return clampNum(offDelaySecSlider.value, 0, 3.0, 0.0);
+  }
+
   function getCutAfterSec() {
     return clampNum(cutAfterSecSlider.value, 0, 5.0, 1.0);
+  }
+
+  function clearOnDelayTimer() {
+    if (onDelayTimer) {
+      clearTimeout(onDelayTimer);
+      onDelayTimer = null;
+    }
+  }
+
+  function clearOffDelayTimer() {
+    if (offDelayTimer) {
+      clearTimeout(offDelayTimer);
+      offDelayTimer = null;
+    }
   }
 
   function updateMelodyTelemetry() {
@@ -1794,6 +1852,16 @@
   }
 
   gapSecSlider.addEventListener('input', () => {
+    syncSettingControlsVisualState();
+    saveAllSettings();
+  });
+
+  onDelaySecSlider.addEventListener('input', () => {
+    syncSettingControlsVisualState();
+    saveAllSettings();
+  });
+
+  offDelaySecSlider.addEventListener('input', () => {
     syncSettingControlsVisualState();
     saveAllSettings();
   });
@@ -2070,10 +2138,26 @@
 
   function handleSwitchOn({ forceRestart = false } = {}) {
     if (isSwitchOn && !forceRestart) return;
+
+    // OFF遅延の待機中にONを押し直した場合は停止をキャンセル
+    clearOffDelayTimer();
+    clearOnDelayTimer();
+
     isSwitchOn = true;
     tachikawaFinishOnly = false;
     updateSwitchVisual(true);
-    startMelodyAudio();
+
+    const onDelaySec = getOnDelaySec();
+    if (onDelaySec > 0 && !hasMelodyActive()) {
+      setStatus(`ON遅延 待機中 (${onDelaySec.toFixed(1)}秒後に鳴動開始)...`);
+      onDelayTimer = setTimeout(() => {
+        onDelayTimer = null;
+        if (!isSwitchOn) return;
+        startMelodyAudio();
+      }, Math.round(onDelaySec * 1000));
+    } else {
+      startMelodyAudio();
+    }
   }
 
   function startNewBroadcastSequence() {
@@ -2167,16 +2251,7 @@
     startNewBroadcastSequence();
   }
 
-  function handleSwitchOff() {
-    updateSwitchVisual(false, true);
-
-    if (!isSwitchOn) {
-      if (tachikawaFinishOnly && !melodyPlaying && !isInGapWait) {
-        stopMelodyNode();
-      }
-      return;
-    }
-
+  function executeSwitchOffAction() {
     isSwitchOn = false;
 
     const mode = getPlayMode();
@@ -2198,6 +2273,39 @@
 
     stopMelodyNode();
     triggerCloseBroadcastAfterDelay();
+  }
+
+  function handleSwitchOff() {
+    updateSwitchVisual(false, true);
+
+    // ON遅延の待機中にOFFを押した場合は鳴動開始をキャンセルし、戸閉放送へ進める
+    if (onDelayTimer) {
+      clearOnDelayTimer();
+      clearOffDelayTimer();
+      isSwitchOn = false;
+      triggerCloseBroadcastAfterDelay();
+      return;
+    }
+
+    if (!isSwitchOn) {
+      if (tachikawaFinishOnly && !melodyPlaying && !isInGapWait) {
+        stopMelodyNode();
+      }
+      return;
+    }
+
+    const offDelaySec = getOffDelaySec();
+    if (offDelaySec > 0 && hasMelodyActive()) {
+      clearOffDelayTimer();
+      setStatus(`OFF遅延 待機中 (${offDelaySec.toFixed(1)}秒後に停止)...`);
+      offDelayTimer = setTimeout(() => {
+        offDelayTimer = null;
+        executeSwitchOffAction();
+      }, Math.round(offDelaySec * 1000));
+    } else {
+      clearOffDelayTimer();
+      executeSwitchOffAction();
+    }
   }
 
   function playBufferOnce(buf, onFinished, channel = 'jp') {
